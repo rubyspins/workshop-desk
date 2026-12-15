@@ -34,8 +34,6 @@ bench/run
 
 Each app gets one web process with one request thread. The results compare these complete apps, not languages in general: logging, queries, sessions and templates all differ.
 
-## Status
-
-Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags. The two Road apps can't be built until `v0.6.0` and `v0.8.4` are tagged and `road/Gemfile.lock` is generated. The other six work today.
+Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags.
 
 MIT License.
