@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential git curl ca-certificates pkg-config libsqlite3-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG SPINEL_REPO=https://github.com/rubyspins/spinel
-ARG SPINEL_REF=2cee0d0120746651d799d2841bee69864037b041
+ARG SPINEL_REF=befde675d60c2da3b7c79623d037a88dc299922a
 RUN git init --quiet /spinel \
  && git -C /spinel remote add origin "$SPINEL_REPO" \
  && git -C /spinel fetch --depth=1 origin "$SPINEL_REF" \

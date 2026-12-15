@@ -1,9 +1,9 @@
 GIT
   remote: https://github.com/rubyspins/spin-road.git
-  revision: 65382cc70d64374bf7b6e286e844245e4342affa
-  tag: v0.7.0
+  revision: 336a8a4c4ad75816809aa3df90629eef27872a46
+  tag: v0.7.1
   specs:
-    spin-road (0.7.0)
+    spin-road (0.7.1)
 
 GIT
   remote: https://github.com/rubyspins/spinoff.git
@@ -62,7 +62,7 @@ CHECKSUMS
   puma (8.2.0) sha256=236da0618bbdfeca3e386cbe62ec186f712ec6f1227a8569a531392dcd9f8fde
   rack (3.2.9) sha256=8235c1d08f0c461bedcff4413bbeba888173e5b09e1332ae951c98f0ee460dcc
   spin-off (0.8.4)
-  spin-road (0.7.0)
+  spin-road (0.7.1)
   sqlite3 (2.10.2) sha256=f1ea68cd3287f8a49f39a088ac9e4bd0ef4e7f394c3d4a60dd4c7e44b0566964
   sqlite3 (2.10.2-aarch64-linux-gnu) sha256=e9aea2c2b3476fc875dd8a89313a9a2862818519c0186bfb5b56d6f57bb08d98
   sqlite3 (2.10.2-aarch64-linux-musl) sha256=4986fc40cdf21342362b72a941df28e95cfe0e644f3ad2532d948b157c39dbee
