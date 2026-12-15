@@ -1,0 +1,14 @@
+<%# locals: (bookings:, csrf:) %>
+<h1>My Bookings</h1>
+<% if bookings.empty? %>
+<p>No bookings yet.</p>
+<% else %>
+<ul>
+<% bookings.each do |b| %>
+  <li>
+    <a href="/workshops/<%= b["workshop_id"] %>"><%= b["title"] %></a> · <%= Desk.human_time(b["starts_at"]) %>
+    <form method="post" action="/bookings/<%= b["id"] %>/cancel" style="display:inline"><%== csrf %><button>Cancel booking</button></form>
+  </li>
+<% end %>
+</ul>
+<% end %>

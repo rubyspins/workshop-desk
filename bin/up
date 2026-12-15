@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# Resets each target's disposable demo data, then starts its web and worker processes on
+# loopback in development mode. Logs: run/<target>.log (web), run/<target>.worker.log.
+#
+#   bin/up                 every target
+#   bin/up roda road-rack  only these
+require "fileutils"
+require "net/http"
+require_relative "lib/targets"
+
+names = ARGV.empty? ? Targets::ALL.keys : ARGV
+run = File.join(Targets::ROOT, "run")
+FileUtils.mkdir_p(File.join(run, "db"))
+
+def sh!(env, dir, cmd, log: nil)
+  puts "  $ (cd #{dir.sub(Targets::ROOT + "/", "")} && #{cmd})"
+  opts = {chdir: dir}
+  opts[%i[out err]] = [log, "a"] if log
+  system(env, cmd, **opts) or abort("failed: #{cmd}")
+end
+
+failed = []
+names.each do |name|
+  t = Targets.fetch(name)
+  if File.exist?(File.join(run, "#{name}.web.pid"))
+    puts "#{name}: already up (bin/down #{name} first)"
+    next
+  end
+  env = Targets.env_for(t)
+  [env["STORAGE_DIR"], env["MAIL_SINK_DIR"]].each { |d| FileUtils.rm_rf(d) && FileUtils.mkdir_p(d) }
+  puts "#{name}:"
+  sh!(env, t.path, t.reset, log: File.join(run, "#{name}.reset.log"))
+  %w[web worker].each do |role|
+    cmd = t[role.to_sym] or next
+    puts "  $ (cd #{t.dir} && #{cmd}) &"
+    log = File.join(run, role == "web" ? "#{name}.log" : "#{name}.worker.log")
+    File.write(log, "")
+    pid = Process.spawn(env, cmd, chdir: t.path, %i[out err] => [log, "a"], pgroup: true)
+    Process.detach(pid)
+    File.write(File.join(run, "#{name}.#{role}.pid"), pid.to_s)
+  end
+  started = Time.now
+  ok = false
+  until ok || Time.now - started > 60
+    sleep 0.25
+    ok = (Net::HTTP.get_response(URI("http://127.0.0.1:#{t.port}/up")).code == "200" rescue false)
+  end
+  if ok
+    printf("  up on http://127.0.0.1:%d in %.1fs\n", t.port, Time.now - started)
+  else
+    failed << name
+    puts "  NOT ready after 60s; tail of run/#{name}.log:"
+    puts File.readlines(File.join(run, "#{name}.log")).last(15).map { |l| "    #{l}" }.join
+  end
+end
+exit(failed.empty? ? 0 : 1)

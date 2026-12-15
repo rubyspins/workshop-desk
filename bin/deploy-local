@@ -1,0 +1,169 @@
+#!/usr/bin/env ruby
+# Production-mode Docker deployment on this machine, one target at a time (builds are heavy).
+#
+#   bin/deploy-local                 every target: build, fresh demo volume, migrate once,
+#                                    web + worker, readiness, smoke test
+#   bin/deploy-local axum loco       only these
+#   bin/deploy-local --lifecycle …   then SIGTERM, restart, upgrade and rollback checks
+#                                    (results: run/deployed/lifecycle.txt)
+#
+# Ports are the dev ports + 1000 on 127.0.0.1. Logs of each web container are followed into
+# run/deployed/<t>.log (the acceptance suite greps them for credentials). Afterwards:
+# bin/acceptance --deployed, then bin/down --deployed. Secrets: run/deployed/secrets.env is
+# generated once with random values and never printed.
+require "fileutils"
+require "json"
+require "net/http"
+require "open3"
+require "securerandom"
+require_relative "lib/targets"
+
+ROOT = Targets::ROOT
+COMPOSE = ["docker", "compose", "-f", File.join(ROOT, "deploy/compose.yml")]
+OUT = File.join(ROOT, "run/deployed")
+lifecycle = ARGV.delete("--lifecycle")
+names = ARGV.empty? ? %w[axum loco road-native road-rack roda sinatra hanami rails] : ARGV
+names.each { |n| Targets.fetch(n) }
+
+FileUtils.mkdir_p(File.join(OUT, "mail"))
+secrets = File.join(OUT, "secrets.env")
+unless File.exist?(secrets)
+  File.write(secrets, "SECRET_KEY_BASE=#{SecureRandom.hex(64)}\nJWT_SECRET=#{SecureRandom.hex(32)}\n", perm: 0o600)
+end
+REVISION = `git -C #{ROOT} rev-parse --short HEAD`.strip
+
+def say(line) = puts(line)
+
+def run!(env, *cmd, quiet: false)
+  say "  $ #{cmd.join(" ")}" unless quiet
+  out, status = Open3.capture2e(env, *cmd)
+  return out if status.success?
+  puts out.lines.last(30).join
+  abort "failed: #{cmd.join(" ")}"
+end
+
+def http(port, path, headers = {})
+  uri = URI("http://127.0.0.1:#{port}#{path}")
+  Net::HTTP.start(uri.host, uri.port, open_timeout: 2, read_timeout: 10) { |h| h.get(uri.request_uri, headers) }
+rescue StandardError
+  nil
+end
+
+# Seconds from `since` (before the docker compose call) until /ready answers 200.
+def wait_ready(port, since: Time.now, limit: 120)
+  started = since
+  until Time.now - started > limit
+    r = http(port, "/ready")
+    return Time.now - started if r&.code == "200"
+    sleep 0.25
+  end
+  nil
+end
+
+def follow_logs(name)
+  pidfile = File.join(OUT, "#{name}.logs.pid")
+  (Process.kill("TERM", File.read(pidfile).to_i) rescue nil) if File.exist?(pidfile)
+  log = File.join(OUT, "#{name}.log")
+  pid = Process.spawn(*COMPOSE, "logs", "-f", "--no-log-prefix", "--no-color", "#{name}-web",
+                      %i[out err] => [log, "w"], pgroup: true)
+  Process.detach(pid)
+  File.write(pidfile, pid.to_s)
+end
+
+def container(name, role) = "workshops-#{name}-#{role}-1"
+
+results = []
+names.each do |name|
+  t = Targets.fetch(name)
+  port = t.port + 1000
+  env = {"TAG" => "current", "REVISION" => REVISION}
+  say "#{name}:"
+  FileUtils.rm_f(File.join(OUT, "#{name}.up"))
+  mail = File.join(OUT, "mail", name)
+  FileUtils.rm_rf(mail)
+  FileUtils.mkdir_p(mail)
+  FileUtils.chmod(0o777, mail) # on Linux the bind mount keeps host owners; the images run as uid 1000
+
+  started = Time.now
+  run!(env, *COMPOSE, "build", "#{name}-migrate")
+  build_s = Time.now - started
+
+  # Fresh demo volume every deploy, so the acceptance suite starts from the seed.
+  run!(env, *COMPOSE, "rm", "-fsv", "#{name}-web", "#{name}-worker", "#{name}-migrate", quiet: true)
+  system("docker", "volume", "rm", "-f", "workshops_#{name}-data", out: File::NULL, err: File::NULL)
+  run!(env, *COMPOSE, "run", "--rm", "--no-deps", "-e", "WORKSHOP_ALLOW_RESET=1", "#{name}-migrate", *Targets::SEED.fetch(name))
+
+  started = Time.now
+  run!(env, *COMPOSE, "up", "-d", "#{name}-web", "#{name}-worker")
+  ready = wait_ready(port, since: started)
+  abort "#{name}: not ready on :#{port} after 120 s; see docker compose logs #{name}-web" unless ready
+  follow_logs(name)
+  list = http(port, "/workshops")
+  smoke = list&.code == "200" && list.body.force_encoding("UTF-8").include?("Tsume Shogi Clinic")
+  abort "#{name}: smoke test failed (/workshops)" unless smoke
+  size = `docker image inspect -f '{{.Size}}' workshops/#{name}:current`.to_i
+  File.write(File.join(OUT, "#{name}.up"), "#{port}\n")
+  printf("  ready on http://127.0.0.1:%d in %.1fs (build %.1fs, image %.0f MB), smoke ok\n", port, ready, build_s, size / 1e6)
+  results << {name: name, build_s: build_s.round(1), ready_s: ready.round(2), image_mb: (size / 1e6).round(1)}
+end
+# Merge with earlier runs, so redeploying one target keeps the results of the others.
+json = File.join(OUT, "deploy.json")
+earlier = File.exist?(json) ? JSON.parse(File.read(json), symbolize_names: true) : []
+results = earlier.reject { |r| names.include?(r[:name]) } + results
+File.write(json, JSON.pretty_generate(results.sort_by { |r| r[:name] }))
+exit 0 unless lifecycle
+
+# --- lifecycle checks ---------------------------------------------------------------------
+report = []
+names.each do |name|
+  t = Targets.fetch(name)
+  port = t.port + 1000
+  env = {"TAG" => "current", "REVISION" => REVISION}
+  say "#{name}: lifecycle"
+  before = http(port, "/api/workshops/2")&.body
+
+  # SIGTERM: compose stop sends SIGTERM, then SIGKILL after stop_grace_period (20 s).
+  started = Time.now
+  run!(env, *COMPOSE, "stop", "#{name}-web", "#{name}-worker", quiet: true)
+  stop_s = Time.now - started
+  codes = %w[web worker].to_h { |r| [r, `docker inspect -f '{{.State.ExitCode}}' #{container(name, r)}`.strip] }
+
+  # Restart: same image, same volume; migrations are not re-run by web/worker.
+  t0 = Time.now
+  run!(env, *COMPOSE, "start", "#{name}-web", "#{name}-worker", quiet: true)
+  restart_s = wait_ready(port, since: t0) or abort("#{name}: not ready after restart")
+  kept = http(port, "/api/workshops/2")&.body == before
+
+  # Upgrade: a new image tag; `up` re-runs <t>-migrate once, then replaces web and worker.
+  up_env = {"TAG" => "next", "REVISION" => "#{REVISION}-next"}
+  run!(up_env, *COMPOSE, "build", "#{name}-migrate", quiet: true)
+  t0 = Time.now
+  run!(up_env, *COMPOSE, "up", "-d", "#{name}-web", "#{name}-worker", quiet: true)
+  upgrade_s = wait_ready(port, since: t0) or abort("#{name}: not ready after upgrade")
+  upgraded = `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' #{container(name, "web")}`.strip
+  kept_up = http(port, "/api/workshops/2")&.body == before
+
+  # Rollback: back to the previous tag on the same volume.
+  t0 = Time.now
+  run!(env, *COMPOSE, "up", "-d", "#{name}-web", "#{name}-worker", quiet: true)
+  rollback_s = wait_ready(port, since: t0) or abort("#{name}: not ready after rollback")
+  rolled = `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' #{container(name, "web")}`.strip
+  kept_back = http(port, "/api/workshops/2")&.body == before
+  follow_logs(name)
+
+  row = format("%-12s SIGTERM stop %.1fs exit web=%s worker=%s | restart ready %.1fs data %s | upgrade -> %s ready %.1fs data %s | rollback -> %s ready %.1fs data %s",
+               name, stop_s, codes["web"], codes["worker"], restart_s, kept ? "kept" : "LOST",
+               upgraded, upgrade_s, kept_up ? "kept" : "LOST", rolled, rollback_s, kept_back ? "kept" : "LOST")
+  say "  #{row}"
+  report << row
+end
+if names.include?("road-native")
+  ruby = `docker run --rm --entrypoint sh workshops/road-native:current -c 'command -v ruby irb gem || echo none'`.strip
+  libs = `docker run --rm --entrypoint sh workshops/road-native:current -c 'ls /usr/local/lib /usr/lib/*-linux-gnu | grep -i ruby || echo none'`.strip
+  line = "road-native  runtime image: ruby on PATH: #{ruby}; libruby: #{libs}"
+  say line
+  report << line
+end
+txt = File.join(OUT, "lifecycle.txt")
+kept = File.exist?(txt) ? File.readlines(txt, chomp: true).reject { |l| names.include?(l.split.first) } : []
+File.write(txt, (kept + report).join("\n") + "\n")

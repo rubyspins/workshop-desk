@@ -1,0 +1,12 @@
+<% if errors.any? %>
+  <ul class="error" role="alert">
+    <% errors.each do |e| %><li><%= e %></li><% end %>
+  </ul>
+<% end %>
+<%= form_for action, method: http_method, values: values, enctype: "multipart/form-data" do |f| %>
+  <label>Title <%= f.text_field "title", required: true, maxlength: 120 %></label>
+  <label>Starts at (UTC) <%= f.datetime_local_field "starts_at", required: true %></label>
+  <label>Capacity <%= f.number_field "capacity", min: 1, max: 500, required: true %></label>
+  <label>Poster (PNG or JPEG, up to 2 MiB) <%= f.file_field "poster", accept: "image/png,image/jpeg" %></label>
+  <%= f.submit "Save" %>
+<% end %>

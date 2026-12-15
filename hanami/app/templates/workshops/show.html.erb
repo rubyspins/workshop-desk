@@ -1,0 +1,25 @@
+<h1><%= workshop.title %></h1>
+<% if workshop.poster %>
+  <img src="<%= workshop.path %>/poster" alt="Poster for <%= workshop.title %>" width="320">
+<% end %>
+<p>Starts <%= workshop.starts %><% if workshop.room %> · Room <%= workshop.room %><% end %></p>
+<p>Remaining seats: <%= workshop.remaining %> of <%= workshop.capacity %></p>
+<% if workshop.canceled? %>
+  <p class="error">This workshop was canceled.</p>
+<% end %>
+<% if error %>
+  <p class="error" role="alert"><%= error %></p>
+<% end %>
+<% if current_user&.member? %>
+  <%= form_for "#{workshop.path}/bookings", method: :post do |f| %>
+    <%= f.submit "Book a seat" %>
+  <% end %>
+<% elsif current_user.nil? %>
+  <p><a href="/login">Sign in</a> to book a seat.</p>
+<% end %>
+<% if current_user&.organizer? %>
+  <p><a href="<%= workshop.path %>/edit">Edit</a></p>
+  <%= form_for "#{workshop.path}/cancel", method: :post do |f| %>
+    <%= f.submit "Cancel workshop" %>
+  <% end %>
+<% end %>

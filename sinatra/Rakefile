@@ -1,0 +1,60 @@
+require "rake/testtask"
+
+desc "Back up, then apply pending migrations (VERSION=n to target one)"
+task :migrate do
+  require_relative "lib/db" # not the models: Sequel::Model reads each table when its class loads
+  unless Sequel::Migrator.is_current?(DB, MIGRATIONS)
+    backup = "#{DB.opts[:database]}.pre-migrate-#{Time.now.to_i}"
+    DB.run("VACUUM INTO #{DB.literal(backup)}")
+    puts "sinatra: backup written to #{backup}"
+  end
+  Sequel::Migrator.run(DB, MIGRATIONS, target: ENV["VERSION"]&.to_i)
+  puts "sinatra: schema version #{DB[:schema_info].get(:version)}"
+end
+
+desc "Recreate the database from the seed (demo data only)"
+task :reset do
+  abort "reset refuses APP_ENV=production" if ENV["APP_ENV"] == "production" && ENV["WORKSHOP_ALLOW_RESET"] != "1"
+  path = ENV.fetch("DATABASE_PATH", "desk.sqlite3")
+  [path, "#{path}-wal", "#{path}-shm"].each { |f| File.delete(f) if File.exist?(f) }
+  require_relative "lib/db"
+  require "json"
+  Sequel::Migrator.run(DB, MIGRATIONS) # before the models load (they introspect their tables)
+  require_relative "lib/models"
+  seed = JSON.parse(File.read(ENV.fetch("SEED_PATH", "../contract/seed.json"), encoding: "UTF-8"))
+  t = Time.now.utc
+  base = Time.utc(t.year, t.month, t.day, 10)
+  DB.transaction do
+    seed["users"].each { |u| User.unrestrict_primary_key; User.create(u.slice("id", "email", "name", "role").merge("password" => seed["password"])) }
+    seed["workshops"].each do |w|
+      sign, days = w["starts_at"].match(/\A([+-])(\d+)d\z/).captures
+      Workshop.unrestrict_primary_key
+      Workshop.create(id: w["id"], title: w["title"], capacity: w["capacity"], starts_at: base + (sign == "+" ? 1 : -1) * days.to_i * 86_400)
+    end
+    seed["bookings"].each do |b|
+      Booking.unrestrict_primary_key
+      Booking.create(b.slice("id", "workshop_id", "user_id"))
+      Confirmation.create(booking_id: b["id"], status: "sent", attempts: 1, sent_at: Time.now.utc)
+    end
+  end
+  puts "sinatra: #{path} reset from the seed"
+end
+
+desc "Deliver confirmation mail until interrupted"
+task :worker do
+  require_relative "lib/mailer"
+  $stdout.sync = true
+  stop = false
+  %w[TERM INT].each { |sig| trap(sig) { stop = true } }
+  puts "sinatra worker: delivering to #{Desk.mail_dir}"
+  until stop
+    sleep 0.5 if Mailer.deliver_pending.zero?
+  end
+end
+
+Rake::TestTask.new(:test) do |t|
+  t.test_files = FileList["test/**/*_test.rb"]
+  t.warning = false
+end
+
+task default: :test

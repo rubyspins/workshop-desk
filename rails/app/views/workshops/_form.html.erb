@@ -1,0 +1,19 @@
+<% if workshop.errors.any? %>
+  <ul class="error" role="alert">
+    <% workshop.errors.full_messages.each do |message| %>
+      <li><%= message %></li>
+    <% end %>
+  </ul>
+<% end %>
+<%= form_with url: workshop.persisted? ? workshop_path(workshop) : workshops_path,
+              method: workshop.persisted? ? :patch : :post, multipart: true do |f| %>
+  <%= f.label :title %>
+  <%= f.text_field :title, value: workshop.title, required: true, maxlength: 120 %>
+  <%= f.label :starts_at, "Starts at (UTC)" %>
+  <%= f.datetime_local_field :starts_at, value: workshop.starts_at&.utc&.strftime("%Y-%m-%dT%H:%M"), required: true %>
+  <%= f.label :capacity %>
+  <%= f.number_field :capacity, value: workshop.capacity, min: 1, max: 500, required: true %>
+  <%= f.label :poster, "Poster (PNG or JPEG, up to 2 MiB)" %>
+  <%= f.file_field :poster, accept: "image/png,image/jpeg" %>
+  <%= f.submit "Save" %>
+<% end %>

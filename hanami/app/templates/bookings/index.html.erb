@@ -1,0 +1,15 @@
+<h1>My Bookings</h1>
+<% if bookings.empty? %>
+  <p>No bookings yet.</p>
+<% else %>
+  <ul>
+    <% bookings.each do |b| %>
+      <li>
+        <a href="/workshops/<%= b.workshop_id %>"><%= b.workshop.title %></a> · <%= human_time(b.workshop.starts_at) %>
+        <%= form_for "/bookings/#{b.id}/cancel", method: :post, style: "display:inline" do |f| %>
+          <%= f.submit "Cancel booking" %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# Installs each target's dependencies with its framework's own command (bundle install,
+# cargo build, …) and checks the toolchain. Safe to rerun.
+#
+#   bin/setup              every target
+#   bin/setup roda loco    only these
+require_relative "lib/targets"
+
+names = ARGV.empty? ? Targets::ALL.keys : ARGV
+failed = []
+names.each do |name|
+  t = Targets.fetch(name)
+  next puts("#{name}: no setup step") unless t.setup
+  puts "#{name}:\n  $ (cd #{t.dir} && #{t.setup})"
+  started = Time.now
+  ok = system(Targets.env_for(t), t.setup, chdir: t.path)
+  printf("  %s in %.1fs\n", ok ? "ok" : "FAILED", Time.now - started)
+  failed << name unless ok
+end
+puts(failed.empty? ? "setup: all ok" : "setup failed: #{failed.join(", ")}")
+exit(failed.empty? ? 0 : 1)

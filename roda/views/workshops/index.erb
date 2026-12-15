@@ -1,0 +1,22 @@
+<h1>Workshops</h1>
+<form method="get" action="/workshops" role="search">
+  <label>Search <input type="search" name="q" value="<%= q %>"></label>
+  <button>Search</button>
+</form>
+<% if workshops.empty? %>
+<p>No workshops found.</p>
+<% else %>
+<ul>
+<% workshops.each do |w| %>
+  <li><a href="/workshops/<%= w[:id] %>"><%= w[:title] %></a> · <%= Desk.human(w[:starts_at]) %> · <%= w[:canceled_at] ? "canceled" : "#{w[:remaining]} of #{w[:capacity]} seats left" %></li>
+<% end %>
+</ul>
+<% end %>
+<p>
+<% if page.prev_page %>
+  <a href="/workshops?<%= Rack::Utils.build_query("q" => q, "page" => page.prev_page) %>">Previous</a>
+<% end %>
+<% if page.next_page %>
+  <a href="/workshops?<%= Rack::Utils.build_query("q" => q, "page" => page.next_page) %>">Next</a>
+<% end %>
+</p>

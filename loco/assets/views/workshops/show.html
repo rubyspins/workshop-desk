@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ workshop.title }}</h1>
+{% if workshop.poster %}
+<img src="/workshops/{{ workshop.id }}/poster" alt="Poster for {{ workshop.title }}" width="320">
+{% endif %}
+<p>Starts {{ workshop.starts_human }}{% if workshop.room %} · Room {{ workshop.room }}{% endif %}</p>
+<p>Remaining seats: {{ workshop.remaining }} of {{ workshop.capacity }}</p>
+{% if workshop.canceled %}
+<p class="error">This workshop was canceled.</p>
+{% endif %}
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+{% if user and user.member %}
+<form method="post" action="/workshops/{{ workshop.id }}/bookings">
+  {{ csrf_field() }}
+  <button>Book a seat</button>
+</form>
+{% elif not user %}
+<p><a href="/login">Sign in</a> to book a seat.</p>
+{% endif %}
+{% if user and user.organizer %}
+<p><a href="/workshops/{{ workshop.id }}/edit">Edit</a></p>
+<form method="post" action="/workshops/{{ workshop.id }}/cancel">
+  {{ csrf_field() }}
+  <button>Cancel workshop</button>
+</form>
+{% endif %}
+{% endblock content %}

@@ -1,0 +1,11 @@
+node_modules/
+log/*
+public/assets/
+db/*.sqlite
+*.sqlite3*
+storage/
+mail/
+tmp/
+.bundle/
+.env*.local
+spec/examples.txt

@@ -1,0 +1,7 @@
+target/
+*.sqlite
+*.sqlite-*
+storage/
+mail/
+.agents/
+.claude/

@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>My Bookings</h1>
+{% if bookings | length == 0 %}
+<p>No bookings yet.</p>
+{% else %}
+<ul>
+{% for b in bookings %}
+  <li>
+    <a href="/workshops/{{ b.workshop_id }}">{{ b.title }}</a> · {{ b.starts_human }}
+    <form method="post" action="/bookings/{{ b.id }}/cancel" style="display:inline">{{ csrf_field() }}<button>Cancel booking</button></form>
+  </li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock content %}

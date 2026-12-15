@@ -1,0 +1,14 @@
+one_seat:
+  title: 将棋入門ワークショップ
+  starts_at: <%= 7.days.from_now.utc %>
+  capacity: 1
+
+full:
+  title: Tsume Shogi Clinic
+  starts_at: <%= 14.days.from_now.utc %>
+  capacity: 1
+
+past:
+  title: Opening Theory Review
+  starts_at: <%= 7.days.ago.utc %>
+  capacity: 10

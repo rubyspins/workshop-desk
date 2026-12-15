@@ -1,0 +1,23 @@
+<%# locals: (workshops:, q:, page:, more:) %>
+<h1>Workshops</h1>
+<form method="get" action="/workshops" role="search">
+  <label>Search <input type="search" name="q" value="<%= q %>"></label>
+  <button>Search</button>
+</form>
+<% if workshops.empty? %>
+<p>No workshops found.</p>
+<% else %>
+<ul>
+<% workshops.each do |w| %>
+  <li><a href="/workshops/<%= w["id"] %>"><%= w["title"] %></a> · <%= Desk.human_time(w["starts_at"]) %> · <%= w["canceled_at"] ? "canceled" : "#{w["remaining"]} of #{w["capacity"]} seats left" %></li>
+<% end %>
+</ul>
+<% end %>
+<p>
+<% if page > 1 %>
+  <a href="/workshops?q=<%= Road.query_component(q) %>&amp;page=<%= page - 1 %>">Previous</a>
+<% end %>
+<% if more %>
+  <a href="/workshops?q=<%= Road.query_component(q) %>&amp;page=<%= page + 1 %>">Next</a>
+<% end %>
+</p>

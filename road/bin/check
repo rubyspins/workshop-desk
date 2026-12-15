@@ -1,0 +1,29 @@
+#!/bin/sh
+# Runs the app's tests on CRuby (test/app_test.rb, then the socket test), builds the service and the test natively with road-build,
+# and runs the native test. Run it from anywhere; it works in the app's directory. Exits 1
+# when a test fails on either runtime (the full output is in build/test-*.txt).
+#
+#   SPINEL_ROOT=/path/to/spinel bin/check          # SPINEL_ROOT unset: CRuby only
+set -eu
+cd "$(dirname "$0")/.."
+export LANG="${LANG:-en_US.UTF-8}"
+mkdir -p build
+
+status=0
+bundle exec ruby test/app_test.rb > build/test-ruby.txt 2>&1 || status=1
+echo "ruby:   $(tail -n 1 build/test-ruby.txt)"
+# Live seats over real sockets under Puma: threads and fork, so CRuby only.
+bundle exec ruby test/live_seats_socket_test.rb > build/test-sockets.txt 2>&1 || status=1
+echo "socket: $(tail -n 1 build/test-sockets.txt)"
+if [ -z "${SPINEL_ROOT:-}" ]; then
+  echo "native: skipped (set SPINEL_ROOT to the Spinel checkout at Road::SPINEL)"
+  exit $status
+fi
+bundle exec road-build server.rb -o build/desk > build/desk.build.log 2>&1 \
+  || { tail -n 5 build/desk.build.log; exit 1; }
+bundle exec road-build test/app_test.rb -o build/app_test > build/app_test.build.log 2>&1 \
+  || { tail -n 5 build/app_test.build.log; exit 1; }
+echo "build:  $(tail -n 1 build/desk.build.log | sed 's#.*/build/#build/#')"
+build/app_test > build/test-native.txt 2>&1 || status=1
+echo "native: $(tail -n 1 build/test-native.txt)"
+exit $status

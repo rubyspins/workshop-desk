@@ -1,0 +1,11 @@
+<h1>Sign in</h1>
+<%= tag.p(flash[:alert], class: "error", role: "alert") if flash[:alert] %>
+<%= tag.div(flash[:notice], class: "notice") if flash[:notice] %>
+
+<%= form_with url: login_path do |form| %>
+  <%= form.label :email, "Email" %>
+  <%= form.email_field :email, required: true, autofocus: true, autocomplete: "username", value: params[:email] %>
+  <%= form.label :password, "Password" %>
+  <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
+  <%= form.submit "Sign in" %>
+<% end %>

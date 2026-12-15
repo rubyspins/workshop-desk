@@ -1,0 +1,18 @@
+<% content_for :title, @workshop.title %>
+<h1><%= @workshop.title %></h1>
+<% if @workshop.poster.attached? %>
+  <%= image_tag poster_workshop_path(@workshop), alt: "Poster for #{@workshop.title}", width: 320 %>
+<% end %>
+<p>Starts <%= @workshop.starts_at.utc.strftime("%Y-%m-%d %H:%M UTC") %><%= " · Room #{@workshop.room}" if @workshop.room.present? %></p>
+<p>Remaining seats: <%= @workshop.remaining %> of <%= @workshop.capacity %></p>
+<%= tag.p("This workshop was canceled.", class: "error") if @workshop.canceled? %>
+<%= tag.p(flash.now[:alert] || flash[:alert], class: "error", role: "alert") if flash[:alert] %>
+<% if current_user&.member? %>
+  <%= button_to "Book a seat", workshop_bookings_path(@workshop) %>
+<% elsif current_user.nil? %>
+  <p><%= link_to "Sign in", login_path %> to book a seat.</p>
+<% end %>
+<% if current_user&.organizer? %>
+  <p><%= link_to "Edit", edit_workshop_path(@workshop) %></p>
+  <%= button_to "Cancel workshop", cancel_workshop_path(@workshop) %>
+<% end %>

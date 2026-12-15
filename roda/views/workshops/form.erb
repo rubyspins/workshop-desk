@@ -1,0 +1,19 @@
+<h1><%= heading %></h1>
+<% unless errors.empty? %>
+<ul class="error" role="alert">
+<% errors.each do |e| %>
+  <li><%= e %></li>
+<% end %>
+</ul>
+<% end %>
+<form method="post" action="<%= action %>" enctype="multipart/form-data">
+  <%== csrf_tag %>
+<% if action != "/workshops" %>
+  <input type="hidden" name="_method" value="patch">
+<% end %>
+  <label>Title <input name="title" value="<%= values["title"] %>" required maxlength="120"></label>
+  <label>Starts at (UTC) <input type="datetime-local" name="starts_at" value="<%= values["starts_at"] %>" required></label>
+  <label>Capacity <input type="number" name="capacity" min="1" max="500" value="<%= values["capacity"] %>" required></label>
+  <label>Poster (PNG or JPEG, up to 2 MiB) <input type="file" name="poster" accept="image/png,image/jpeg"></label>
+  <button>Save</button>
+</form>

@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ workshop.title }}</h1>
+{% if workshop.poster.is_some() %}
+<img src="/workshops/{{ workshop.id }}/poster" alt="Poster for {{ workshop.title }}" width="320">
+{% endif %}
+<p>Starts {{ workshop.starts_human() }}{% if let Some(room) = workshop.room %} · Room {{ room }}{% endif %}</p>
+<p>Remaining seats: {{ workshop.remaining() }} of {{ workshop.capacity }}</p>
+{% if workshop.canceled() %}
+<p class="error">This workshop was canceled.</p>
+{% endif %}
+{% if let Some(error) = error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+{% if page.is_member() %}
+<form method="post" action="/workshops/{{ workshop.id }}/bookings">
+  <input type="hidden" name="_csrf" value="{{ page.csrf }}">
+  <button>Book a seat</button>
+</form>
+{% else if page.user.is_none() %}
+<p><a href="/login">Sign in</a> to book a seat.</p>
+{% endif %}
+{% if page.is_organizer() %}
+<p><a href="/workshops/{{ workshop.id }}/edit">Edit</a></p>
+<form method="post" action="/workshops/{{ workshop.id }}/cancel">
+  <input type="hidden" name="_csrf" value="{{ page.csrf }}">
+  <button>Cancel workshop</button>
+</form>
+{% endif %}
+{% endblock %}

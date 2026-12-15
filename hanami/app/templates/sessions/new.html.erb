@@ -1,0 +1,9 @@
+<h1>Sign in</h1>
+<% if error %>
+  <p class="error" role="alert"><%= error %></p>
+<% end %>
+<%= form_for "/login", method: :post, values: {email: email} do |f| %>
+  <label>Email <%= f.email_field "email", required: true, autocomplete: "username" %></label>
+  <label>Password <%= f.password_field "password", required: true, autocomplete: "current-password" %></label>
+  <%= f.submit "Sign in" %>
+<% end %>

@@ -1,0 +1,416 @@
+# Production-mode deployment of every target on this machine (no live infrastructure).
+# Driven by bin/deploy-local; read that script for the order of operations.
+#
+# Per target: `<t>-migrate` applies migrations once and exits; `<t>-web` and `<t>-worker`
+# start only after it succeeded. Data lives in the named volume `<t>-data` (/data: SQLite
+# file, posters); mail goes to ../run/deployed/mail/<t> so the acceptance harness can read
+# it. Secrets come from ../run/deployed/secrets.env (generated, never committed).
+# Images are tagged with $TAG (default `current`); bin/deploy-local --upgrade switches tags.
+name: workshops
+
+x-env: &env
+  APP_ENV: production
+  LANG: C.UTF-8
+  WORKSHOP_FAIL_MAIL_ONCE: "1"
+  # The deployed acceptance run checks that an unhandled error is a bare 500 in production.
+  WORKSHOP_TEST_ROUTES: "1"
+
+services:
+  rails-migrate:
+    build:
+      context: ../rails
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/rails:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+      LOGIN_RATE_LIMIT: "10000"
+    volumes:
+      - rails-data:/data
+      - ../run/deployed/mail/rails:/mail
+    command: ["./bin/rails", "db:prepare"]
+    restart: "no"
+
+  rails-web:
+    image: workshops/rails:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+      LOGIN_RATE_LIMIT: "10000"
+    volumes:
+      - rails-data:/data
+      - ../run/deployed/mail/rails:/mail
+    command: ["./bin/thrust", "./bin/rails", "server", "-b", "0.0.0.0", "-p", "3000"]
+    ports:
+      - "127.0.0.1:5101:8080"
+    depends_on:
+      rails-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  rails-worker:
+    image: workshops/rails:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+      LOGIN_RATE_LIMIT: "10000"
+    volumes:
+      - rails-data:/data
+      - ../run/deployed/mail/rails:/mail
+    command: ["./bin/jobs"]
+    depends_on:
+      rails-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  sinatra-migrate:
+    build:
+      context: ../sinatra
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/sinatra:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - sinatra-data:/data
+      - ../run/deployed/mail/sinatra:/mail
+    command: ["bundle", "exec", "rake", "migrate"]
+    restart: "no"
+
+  sinatra-web:
+    image: workshops/sinatra:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - sinatra-data:/data
+      - ../run/deployed/mail/sinatra:/mail
+    ports:
+      - "127.0.0.1:5102:8080"
+    depends_on:
+      sinatra-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  sinatra-worker:
+    image: workshops/sinatra:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - sinatra-data:/data
+      - ../run/deployed/mail/sinatra:/mail
+    command: ["bundle", "exec", "rake", "worker"]
+    depends_on:
+      sinatra-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  hanami-migrate:
+    build:
+      context: ../hanami
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/hanami:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - hanami-data:/data
+      - ../run/deployed/mail/hanami:/mail
+    command: ["bundle", "exec", "hanami", "db", "migrate"]
+    restart: "no"
+
+  hanami-web:
+    image: workshops/hanami:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - hanami-data:/data
+      - ../run/deployed/mail/hanami:/mail
+    ports:
+      - "127.0.0.1:5103:8080"
+    depends_on:
+      hanami-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  hanami-worker:
+    image: workshops/hanami:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - hanami-data:/data
+      - ../run/deployed/mail/hanami:/mail
+    command: ["bundle", "exec", "rake", "worker"]
+    depends_on:
+      hanami-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  roda-migrate:
+    build:
+      context: ../roda
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/roda:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - roda-data:/data
+      - ../run/deployed/mail/roda:/mail
+    command: ["bundle", "exec", "rake", "migrate"]
+    restart: "no"
+
+  roda-web:
+    image: workshops/roda:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - roda-data:/data
+      - ../run/deployed/mail/roda:/mail
+    ports:
+      - "127.0.0.1:5104:8080"
+    depends_on:
+      roda-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  roda-worker:
+    image: workshops/roda:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - roda-data:/data
+      - ../run/deployed/mail/roda:/mail
+    command: ["bundle", "exec", "rake", "worker"]
+    depends_on:
+      roda-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  road-rack-migrate:
+    build:
+      context: ../road
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/road-rack:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-rack-data:/data
+      - ../run/deployed/mail/road-rack:/mail
+    command: ["bundle", "exec", "ruby", "server.rb", "migrate"]
+    restart: "no"
+
+  road-rack-web:
+    image: workshops/road-rack:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-rack-data:/data
+      - ../run/deployed/mail/road-rack:/mail
+    ports:
+      - "127.0.0.1:5105:8080"
+    depends_on:
+      road-rack-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  road-rack-worker:
+    image: workshops/road-rack:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-rack-data:/data
+      - ../run/deployed/mail/road-rack:/mail
+    command: ["bundle", "exec", "ruby", "server.rb", "worker"]
+    depends_on:
+      road-rack-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  road-native-migrate:
+    build:
+      context: ../road
+      dockerfile: Dockerfile.native
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/road-native:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-native-data:/data
+      - ../run/deployed/mail/road-native:/mail
+    command: ["desk", "migrate"]
+    restart: "no"
+
+  road-native-web:
+    image: workshops/road-native:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-native-data:/data
+      - ../run/deployed/mail/road-native:/mail
+    ports:
+      - "127.0.0.1:5106:8080"
+    depends_on:
+      road-native-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  road-native-worker:
+    image: workshops/road-native:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - road-native-data:/data
+      - ../run/deployed/mail/road-native:/mail
+    command: ["desk", "worker"]
+    depends_on:
+      road-native-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  loco-migrate:
+    build:
+      context: ../loco
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/loco:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - loco-data:/data
+      - ../run/deployed/mail/loco:/mail
+    command: ["desk-cli", "db", "migrate", "-e", "production"]
+    restart: "no"
+
+  loco-web:
+    image: workshops/loco:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - loco-data:/data
+      - ../run/deployed/mail/loco:/mail
+    ports:
+      - "127.0.0.1:5107:8080"
+    depends_on:
+      loco-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  loco-worker:
+    image: workshops/loco:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - loco-data:/data
+      - ../run/deployed/mail/loco:/mail
+    command: ["desk-cli", "start", "--worker", "-e", "production"]
+    depends_on:
+      loco-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  axum-migrate:
+    build:
+      context: ../axum
+      additional_contexts:
+        contract: ../contract
+      args:
+        REVISION: ${REVISION:-dev}
+    image: workshops/axum:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - axum-data:/data
+      - ../run/deployed/mail/axum:/mail
+    command: ["desk", "migrate"]
+    restart: "no"
+
+  axum-web:
+    image: workshops/axum:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - axum-data:/data
+      - ../run/deployed/mail/axum:/mail
+    ports:
+      - "127.0.0.1:5108:8080"
+    depends_on:
+      axum-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  axum-worker:
+    image: workshops/axum:${TAG:-current}
+    env_file: ../run/deployed/secrets.env
+    environment:
+      <<: *env
+    volumes:
+      - axum-data:/data
+      - ../run/deployed/mail/axum:/mail
+    command: ["desk", "worker"]
+    depends_on:
+      axum-migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  rails-data:
+  sinatra-data:
+  hanami-data:
+  roda-data:
+  road-rack-data:
+  road-native-data:
+  loco-data:
+  axum-data:

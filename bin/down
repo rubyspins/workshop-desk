@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# Stops what bin/up started (SIGTERM to each process group, then SIGKILL after 10 s).
+#
+#   bin/down               every running target
+#   bin/down roda          only these
+#   bin/down --deployed    docker compose down for the deployment (keeps volumes); names work too
+require_relative "lib/targets"
+
+if ARGV.delete("--deployed")
+  out = File.join(Targets::ROOT, "run/deployed")
+  only = ARGV.empty? ? "*" : "{#{ARGV.join(",")}}"
+  Dir[File.join(out, "#{only}.logs.pid")].each do |f|
+    Process.kill("TERM", -File.read(f).to_i) rescue nil
+    File.delete(f)
+  end
+  Dir[File.join(out, "#{only}.up")].each { |f| File.delete(f) }
+  exec("docker", "compose", "-f", File.join(Targets::ROOT, "deploy/compose.yml"), "down",
+       *ARGV.flat_map { |name| ["#{name}-web", "#{name}-worker"] })
+end
+
+run = File.join(Targets::ROOT, "run")
+names = ARGV.empty? ? Targets.running : ARGV
+names.each do |name|
+  %w[worker web].each do |role|
+    file = File.join(run, "#{name}.#{role}.pid")
+    next unless File.exist?(file)
+    pid = File.read(file).to_i
+    begin
+      Process.kill("TERM", -pid)
+      deadline = Time.now + 10
+      sleep 0.1 while (Process.kill(0, pid) rescue false) && Time.now < deadline
+      Process.kill("KILL", -pid) if (Process.kill(0, pid) rescue false)
+      puts "#{name} #{role}: stopped (pid #{pid})"
+    rescue Errno::ESRCH
+      puts "#{name} #{role}: was not running"
+    end
+    File.delete(file)
+  end
+end

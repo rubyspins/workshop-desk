@@ -1,0 +1,45 @@
+# Roda has no CLI: the app's tasks live here.
+require "rake/testtask"
+
+desc "Back up, then apply pending migrations (VERSION=n to target one)"
+task :migrate do
+  require_relative "lib/desk"
+  unless Desk.schema_current?
+    backup = "#{DB.opts[:database]}.pre-migrate-#{Time.now.to_i}"
+    DB.run("VACUUM INTO #{DB.literal(backup)}") # Sequel has no backup step: SQLite's own copy
+    puts "roda: backup written to #{backup}"
+  end
+  Desk.migrate(ENV["VERSION"]&.to_i)
+  puts "roda: #{DB.opts[:database]} at schema version #{DB[:schema_info].get(:version)}"
+end
+
+desc "Recreate the database from the seed (demo data only)"
+task :reset do
+  abort "reset refuses APP_ENV=production" if ENV["APP_ENV"] == "production" && ENV["WORKSHOP_ALLOW_RESET"] != "1"
+  path = ENV.fetch("DATABASE_PATH", "desk.sqlite3")
+  [path, "#{path}-wal", "#{path}-shm"].each { |f| File.delete(f) if File.exist?(f) }
+  require_relative "lib/desk"
+  Desk.migrate
+  Seed.load(ENV.fetch("SEED_PATH", "../contract/seed.json"))
+  puts "roda: #{path} reset from the seed"
+end
+
+desc "Deliver confirmation mail until interrupted"
+task :worker do
+  require_relative "lib/desk"
+  $stdout.sync = true
+  stop = false
+  %w[TERM INT].each { |sig| trap(sig) { stop = true } }
+  puts "roda worker: delivering to #{Desk.mail_dir}"
+  until stop
+    sleep 0.5 if Confirmations.deliver_pending.zero?
+  end
+  puts "roda worker: stopped"
+end
+
+Rake::TestTask.new(:test) do |t|
+  t.test_files = FileList["test/**/*_test.rb"]
+  t.warning = false
+end
+
+task default: :test

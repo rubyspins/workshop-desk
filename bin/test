@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# Runs each app's own test suite with its framework's own command.
+#
+#   bin/test               every target
+#   bin/test rails         only these
+require "fileutils"
+require_relative "lib/targets"
+
+names = ARGV.empty? ? Targets::ALL.keys : ARGV
+FileUtils.mkdir_p(File.join(Targets::ROOT, "run/test"))
+failed = []
+names.each do |name|
+  t = Targets.fetch(name)
+  next puts("#{name}: no test step") unless t.test
+  log = File.join(Targets::ROOT, "run/test/#{name}.txt")
+  started = Time.now
+  env = Targets.env_for(t).merge("APP_ENV" => "test", "DATABASE_PATH" => File.join(Targets::ROOT, "run/db/#{name}-test.sqlite3"),
+                                  "STORAGE_DIR" => File.join(Targets::ROOT, "run/storage/#{name}-test"),
+                                  "MAIL_SINK_DIR" => File.join(Targets::ROOT, "run/mail/#{name}-test"))
+  ok = system(env, t.test, chdir: t.path, %i[out err] => log)
+  printf("%-4s %-12s $ (cd %s && %s)  %.1fs  → run/test/%s.txt\n", ok ? "PASS" : "FAIL", name, t.dir, t.test, Time.now - started, name)
+  puts File.readlines(log).last(8).map { |l| "       #{l}" }.join unless ok
+  failed << name unless ok
+end
+exit(failed.empty? ? 0 : 1)

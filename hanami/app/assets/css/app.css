@@ -1,0 +1,6 @@
+body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+nav { display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid #ccc; padding-bottom: .5rem; }
+nav form { margin-left: auto; }
+.error { color: #a00; }
+.muted { color: #666; }
+label { display: block; margin: .5rem 0; }

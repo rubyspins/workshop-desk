@@ -1,0 +1,150 @@
+#!/usr/bin/env ruby
+# encoding: utf-8
+# Throughput of the production images from bin/deploy-local, one at a time. Linux only
+# (it reads cgroup v2 for CPU and memory); needs Docker, wrk and Ruby on the host.
+#
+#   bench/run                      # every target
+#   bench/run axum road-native     # some
+#   LABEL=reverse PASSES=1 bench/run rails roda
+#   bench/run --render forward reverse     # one table, median of every pass
+#
+# Each pass starts from a freshly seeded database and runs one web process with one request
+# thread: one Puma thread with YJIT, one Road worker or one Tokio worker. No background
+# worker runs. wrk is on the same machine: 2 s warmup, 8 s measured, 2 threads and 32
+# connections; `pair` uses one connection. Results: run/bench/<label>.json and raw wrk logs.
+require "fileutils"
+require "json"
+require "net/http"
+require_relative "../bin/lib/targets"
+$LOAD_PATH.unshift(File.join(Targets::ROOT, "contract/acceptance"))
+require "client"
+Encoding.default_external = Encoding::UTF_8
+$stdout.sync = true
+
+ROOT = Targets::ROOT
+OUT = File.join(ROOT, "run/bench")
+PASSES = Integer(ENV.fetch("PASSES", "2"))
+LABEL = ENV.fetch("LABEL", "bench")
+PORT = Integer(ENV.fetch("BENCH_PORT", "4690"))
+WARM = 2
+SECONDS = 8
+BASE = "http://127.0.0.1:#{PORT}"
+NAME = "deskbench"
+SCENARIOS = {
+  "up" => "GET /up",
+  "api" => "GET /api/workshops/2: a row, a count and JSON",
+  "api304" => "the same with a matching If-None-Match",
+  "html" => "GET /workshops: the paginated HTML list",
+  "pair" => "signed in: POST a booking (201), DELETE it (204)"
+}
+PUMA = %W[bundle exec puma -q -t 1:1 -w 0 -b tcp://127.0.0.1:#{PORT} config.ru]
+WEB = Hash.new(PUMA).merge("road-native" => %w[desk serve], "axum" => %w[desk serve],
+                           "loco" => %w[desk-cli start -e production])
+ENVIRONMENT = {
+  "PORT" => PORT, "BIND" => "127.0.0.1", "BINDING" => "127.0.0.1", "LANG" => "C.UTF-8",
+  "WORKERS" => 1, "TOKIO_WORKER_THREADS" => 1, "WEB_CONCURRENCY" => 0, "RAILS_MAX_THREADS" => 1,
+  "HANAMI_WEB_CONCURRENCY" => 0, "HANAMI_MAX_THREADS" => 1, "RUBY_YJIT_ENABLE" => 1,
+  "LOGIN_RATE_LIMIT" => 1_000_000, "WORKSHOP_FAIL_MAIL_ONCE" => 0
+}
+
+def median(values) = values.sort.then { |v| (v[(v.size - 1) / 2] + v[v.size / 2]) / 2.0 }
+
+def render(labels)
+  runs = labels.flat_map { |l| JSON.parse(File.read(File.join(OUT, "#{l}.json")))["runs"] }
+  puts "| App | #{SCENARIOS.keys.join(" | ")} | memory |", "|---|#{"---:|" * (SCENARIOS.size + 1)}"
+  rows = runs.group_by { |r| r["target"] }.map do |target, rs|
+    rps = SCENARIOS.keys.map { |s| median(rs.select { |r| r["scenario"] == s }.map { |r| r["rps"] }).round }
+    [target, rps, median(rs.select { |r| r["scenario"] == "html" }.map { |r| r["rss_mb"] }).round]
+  end
+  rows.sort_by { |_, rps, _| -rps[1] }.each do |target, rps, rss|
+    puts "| #{target} | #{rps.map { |n| n.to_s.gsub(/(?<=\d)(?=(\d{3})+$)/, ",") }.join(" | ")} | #{rss} MB |"
+  end
+end
+
+if ARGV.first == "--render"
+  render(ARGV.drop(1))
+  exit
+end
+
+def get(path, headers = {})
+  Net::HTTP.start("127.0.0.1", PORT, open_timeout: 1, read_timeout: 5) { |h| h.get(path, headers) }
+rescue SystemCallError, IOError, Timeout::Error
+  nil
+end
+
+def docker(name, dir, *options, command)
+  system("docker", "run", *options, "--network", "host", "-v", "#{dir}:/data", "-v", "#{dir}/mail:/mail",
+         "--env-file", File.join(ROOT, "run/deployed/secrets.env"),
+         *ENVIRONMENT.flat_map { |k, v| ["-e", "#{k}=#{v}"] },
+         "workshops/#{name}:current", *command, out: File.join(dir, "docker.log"), err: %i[child out], exception: true)
+end
+
+# CPU seconds so far and resident memory of every process in the container.
+def usage(pid)
+  group = "/sys/fs/cgroup" + File.read("/proc/#{pid}/cgroup").strip.split(":", 3).last
+  rss = File.readlines("#{group}/cgroup.procs").sum { |p| File.read("/proc/#{p.strip}/status")[/VmRSS:\s+(\d+)/, 1].to_i }
+  [File.read("#{group}/cpu.stat")[/usage_usec (\d+)/, 1].to_i / 1e6, rss / 1024.0]
+end
+
+def wrk(seconds, args, env) = IO.popen(env, ["wrk", "-d#{seconds}s", "--latency", *args], err: %i[child out], &:read)
+
+def ms(value) = value.to_f * {"us" => 0.001, "ms" => 1, "s" => 1000}.fetch(value[/[a-z]+/])
+
+def measure(name, pass)
+  dir = File.join(OUT, "data", name)
+  FileUtils.rm_rf(dir)
+  FileUtils.mkdir_p(File.join(dir, "mail"))
+  FileUtils.chown_R(1000, 1000, dir) # the images' user
+  docker(name, dir, "--rm", "-e", "WORKSHOP_ALLOW_RESET=1", Targets::SEED.fetch(name))
+  docker(name, dir, "--rm", "-d", "--name", NAME, WEB[name])
+  pid = `docker inspect --format '{{.State.Pid}}' #{NAME}`.to_i
+  200.times { get("/ready")&.code == "200" ? break : sleep(0.1) }
+  abort "#{name}: not ready" unless get("/ready")&.code == "200"
+
+  client = Acceptance::Client.new(BASE)
+  client.sign_in("ken@example.test")
+  csrf = client.csrf_header["X-CSRF-Token"]
+  writes = {"X-CSRF-Token" => csrf, "Accept" => "application/json"}
+  # wrk can stop between a booking and its cancellation; cancel what is left open.
+  tidy = lambda do
+    client.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.uniq.each { |id| client.delete("/api/bookings/#{id}", headers: writes) }
+  end
+  json = ["-t2", "-c32", "-H", "Accept: application/json"]
+  etag = get("/api/workshops/2", "Accept" => "application/json")["etag"]
+  plan = {
+    "up" => [*json, "#{BASE}/up"],
+    "api" => [*json, "#{BASE}/api/workshops/2"],
+    "api304" => [*json, "-H", "If-None-Match: #{etag}", "#{BASE}/api/workshops/2"],
+    "html" => ["-t2", "-c32", "#{BASE}/workshops"],
+    "pair" => ["-t1", "-c1", "-s", File.join(__dir__, "pair.lua"), BASE]
+  }
+  env = {"BENCH_COOKIE" => client.cookies.map { |k, v| "#{k}=#{v}" }.join("; "), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1"}
+  plan.map do |scenario, args|
+    wrk(WARM, args, env)
+    tidy.call if scenario == "pair"
+    cpu0, = usage(pid)
+    log = wrk(SECONDS, args, env)
+    cpu1, rss = usage(pid)
+    File.write(File.join(OUT, "#{LABEL}-#{name}-#{scenario}-#{pass}.txt"), log)
+    errors = log[/Non-2xx or 3xx responses: (\d+)/, 1].to_i + log[/Socket errors: .*/].to_s.scan(/\d+/).sum(&:to_i) + log[/other=(\d+)/, 1].to_i
+    rps = log[/Requests\/sec:\s+([\d.]+)/, 1].to_f
+    row = {target: name, scenario: scenario, rps: rps.round, p50_ms: ms(log[/^\s+50%\s+(\S+)/, 1]).round(2),
+           p99_ms: ms(log[/^\s+99%\s+(\S+)/, 1]).round(2), cpu: ((cpu1 - cpu0) / SECONDS).round(2), rss_mb: rss.round, errors: errors}
+    printf("%-12s %-7s %7d req/s  p50 %6.2f ms  p99 %7.2f ms  cpu %.2f  %4d MB  errors %d\n", *row.values)
+    row
+  end
+ensure
+  system("docker", "stop", NAME, out: File::NULL, err: File::NULL)
+end
+
+FileUtils.mkdir_p(OUT)
+cpu = File.read("/proc/cpuinfo")[/model name\s*:\s*(.*)/, 1]
+os = File.read("/etc/os-release")[/PRETTY_NAME="(.*)"/, 1]
+machine = "#{cpu}, #{`nproc`.strip} vCPU, #{os}, wrk #{`wrk -v 2>&1`[/wrk (\S+)/, 1]}"
+puts machine
+names = ARGV.empty? ? Targets::ALL.keys : ARGV
+runs = names.flat_map { |name| PASSES.times.flat_map { |pass| measure(name, pass) } }
+file = File.join(OUT, "#{LABEL}.json")
+File.write(file, JSON.pretty_generate(machine: machine, date: Time.now.utc.strftime("%Y-%m-%d"), scenarios: SCENARIOS, runs: runs) + "\n")
+puts "saved #{file}"
+exit 1 if runs.any? { |r| r[:errors] > 0 }

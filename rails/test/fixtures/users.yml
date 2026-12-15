@@ -1,0 +1,19 @@
+<% password_digest = BCrypt::Password.create("password") %>
+
+organizer:
+  email: organizer@example.test
+  name: Oda Organizer
+  role: organizer
+  password_digest: <%= password_digest %>
+
+mei:
+  email: mei@example.test
+  name: Mei Member
+  role: member
+  password_digest: <%= password_digest %>
+
+ken:
+  email: ken@example.test
+  name: Ken Member
+  role: member
+  password_digest: <%= password_digest %>

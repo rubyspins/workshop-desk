@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ page.csrf }}">
+<title>Workshop Desk</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;line-height:1.5}
+nav{display:flex;gap:1rem;align-items:center;border-bottom:1px solid #ccc;padding-bottom:.5rem}
+nav form{margin-left:auto}.error{color:#a00}.muted{color:#666}label{display:block;margin:.5rem 0}
+</style>
+</head>
+<body>
+<nav>
+  <a href="/workshops">Workshops</a>
+{% if let Some(user) = page.user %}
+  <a href="/bookings">My Bookings</a>
+{% if user.is_organizer() %}
+  <a href="/workshops/new">New workshop</a>
+{% endif %}
+  <form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{ page.csrf }}"><span class="muted">{{ user.name }}</span> <button>Sign out</button></form>
+{% else %}
+  <a href="/login">Sign in</a>
+{% endif %}
+</nav>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

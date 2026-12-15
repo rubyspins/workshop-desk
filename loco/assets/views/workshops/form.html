@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% if errors | length > 0 %}
+<ul class="error" role="alert">
+{% for e in errors %}
+  <li>{{ e }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ action }}" enctype="multipart/form-data">
+  {{ csrf_field() }}
+  <label>Title <input name="title" value="{{ form.title }}" required maxlength="120"></label>
+  <label>Starts at (UTC) <input type="datetime-local" name="starts_at" value="{{ form.starts_at }}" required></label>
+  <label>Capacity <input type="number" name="capacity" min="1" max="500" value="{{ form.capacity }}" required></label>
+  <label>Poster (PNG or JPEG, up to 2 MiB) <input type="file" name="poster" accept="image/png,image/jpeg"></label>
+  <button>Save</button>
+</form>
+{% endblock content %}

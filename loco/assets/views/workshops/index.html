@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block content %}
+<h1>Workshops</h1>
+<form method="get" action="/workshops" role="search">
+  <label>Search <input type="search" name="q" value="{{ q }}"></label>
+  <button>Search</button>
+</form>
+{% if workshops | length == 0 %}
+<p>No workshops found.</p>
+{% else %}
+<ul>
+{% for w in workshops %}
+  <li><a href="/workshops/{{ w.id }}">{{ w.title }}</a> · {{ w.starts_human }} · {% if w.canceled %}canceled{% else %}{{ w.remaining }} of {{ w.capacity }} seats left{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<p>
+{% if prev_href %}<a href="{{ prev_href }}">Previous</a>{% endif %}
+{% if next_href %}<a href="{{ next_href }}">Next</a>{% endif %}
+</p>
+{% endblock content %}

@@ -1,0 +1,65 @@
+#!/usr/bin/env ruby
+# Runs the shared acceptance suite against running targets.
+#
+#   bin/acceptance                    every target bin/up started (run/*.pid)
+#   bin/acceptance roda road-rack     only these
+#   bin/acceptance --deployed         the Docker deployment (ports +1000, production mode)
+#   bin/acceptance --self-test        proves a failing assertion exits nonzero
+#   bin/acceptance -n /race/ roda     passes -n to minitest
+#
+# Results: run/acceptance/<target>.txt; one summary line per target. Exit 1 when any
+# target has a failure or error. Skips are listed separately and do not count as passes.
+require "fileutils"
+Encoding.default_external = Encoding::UTF_8
+require "open3"
+require_relative "lib/targets"
+
+root = Targets::ROOT
+deployed = ARGV.delete("--deployed")
+if ARGV.delete("--self-test")
+  out, status = Open3.capture2e(RbConfig.ruby, File.join(root, "contract/acceptance/selftest/deliberate_failure_test.rb"))
+  puts out.lines.grep(/runs|deliberate/).join
+  if status.success?
+    warn "self-test: the deliberate failure exited 0 — the harness is broken"
+    exit 1
+  end
+  puts "self-test: deliberate failure exited #{status.exitstatus} as required"
+  exit 0
+end
+
+minitest_args = []
+if (i = ARGV.index("-n"))
+  minitest_args = ARGV.slice!(i, 2)
+end
+names = ARGV.empty? ? Targets.running(deployed: deployed) : ARGV
+abort "no targets running (bin/up first, or name them)" if names.empty?
+
+files = Dir[File.join(root, "contract/acceptance/*_test.rb")].sort
+FileUtils.mkdir_p(File.join(root, "run/acceptance"))
+failed = false
+names.each do |name|
+  t = Targets.fetch(name)
+  port = deployed ? t.port + 1000 : t.port
+  env = {
+    "TARGET_URL" => "http://127.0.0.1:#{port}",
+    "APP" => name,
+    "MAIL_SINK_DIR" => File.join(root, deployed ? "run/deployed/mail" : "run/mail"),
+    "APP_LOG" => File.join(root, deployed ? "run/deployed/#{name}.log" : "run/#{name}.log"),
+    "DEPLOYED" => deployed ? "1" : "0"
+  }
+  script = files.map { |f| "require #{f.inspect}" }.join(";")
+  started = Time.now
+  out, status = Open3.capture2e(env.merge("LANG" => "en_US.UTF-8"), RbConfig.ruby, "-e", script, "--", "-v", *minitest_args)
+  out = out.force_encoding("UTF-8").scrub
+  label = deployed ? "#{name} (deployed)" : name
+  File.write(File.join(root, "run/acceptance/#{name}#{deployed ? "-deployed" : ""}.txt"), out)
+  summary = out[/\d+ runs, \d+ assertions, \d+ failures, \d+ errors, \d+ skips/] || "no summary (crashed?)"
+  skipped = out.scan(/^(\S+#test_\S+) = [\d.]+ s = S$/).flatten
+  bad = out.scan(/^(\S+#test_\S+) = [\d.]+ s = [FE]$/).flatten
+  ok = status.success? && summary.include?(" 0 failures, 0 errors")
+  failed ||= !ok
+  printf("%-4s %-22s %s (%.1fs)\n", ok ? "PASS" : "FAIL", label, summary, Time.now - started)
+  bad.each { |b| puts "       failed:  #{b}" }
+  skipped.each { |s| puts "       skipped: #{s}" }
+end
+exit(failed ? 1 : 0)

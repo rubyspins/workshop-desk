@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1
+# road-native: compile server.rb with the pinned Spinel (Road::SPINEL) and ship only the
+# binary. The runtime stage has no Ruby: `docker run --rm --entrypoint sh <image> -c 'command -v ruby'`
+# prints nothing.
+# Build context: road/; named context `contract` (seed).
+FROM ruby:4.0.10-slim-trixie AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential git curl ca-certificates pkg-config libsqlite3-dev libssl-dev \
+ && rm -rf /var/lib/apt/lists/*
+ARG SPINEL_REPO=https://github.com/rubyspins/spinel
+ARG SPINEL_REF=2cee0d0120746651d799d2841bee69864037b041
+RUN git init --quiet /spinel \
+ && git -C /spinel remote add origin "$SPINEL_REPO" \
+ && git -C /spinel fetch --depth=1 origin "$SPINEL_REF" \
+ && git -C /spinel checkout --quiet --detach FETCH_HEAD \
+ && make -C /spinel deps \
+ && make -C /spinel -j"$(nproc)"
+WORKDIR /app
+COPY Gemfile Gemfile.lock ./
+# road and spin-off come from their GitHub release tags, pinned by commit in Gemfile.lock.
+RUN bundle config set --local frozen true \
+ && bundle install --jobs 4 && rm -rf /usr/local/bundle/cache
+COPY . .
+RUN SPINEL_ROOT=/spinel bundle exec road build server.rb -o /out/desk
+
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 libssl3t64 ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 1000 --home /data desk && mkdir -p /data /mail && chown desk:desk /data /mail
+COPY --from=build /out/desk /usr/local/bin/desk
+COPY --from=contract seed.json /seed.json
+ARG REVISION=dev
+LABEL org.opencontainers.image.revision=$REVISION
+ENV APP_ENV=production BIND=0.0.0.0 PORT=8080 WORKERS=2 \
+    DATABASE_PATH=/data/desk.sqlite3 STORAGE_DIR=/data/storage MAIL_SINK_DIR=/mail SEED_PATH=/seed.json
+USER desk
+VOLUME /data
+EXPOSE 8080
+CMD ["desk", "serve"]

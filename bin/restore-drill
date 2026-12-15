@@ -1,0 +1,101 @@
+#!/usr/bin/env ruby
+# encoding: utf-8
+# Restore rehearsal for one deployed target: cold backup of its volume, a booking made
+# after the backup, a wiped volume (the app comes back empty), then a restore from the
+# backup. The API state after the restore must equal the state at backup time, without
+# the later booking, and writes must work.
+# Usage: bin/restore-drill [target]   (default roda; run bin/deploy-local first)
+require "json"
+require "net/http"
+require "fileutils"
+Encoding.default_external = Encoding::UTF_8
+
+ROOT = File.expand_path("..", __dir__)
+$LOAD_PATH.unshift(File.join(ROOT, "contract/acceptance"))
+require "client"
+
+t = ARGV[0] || "roda"
+port = File.read(File.join(ROOT, "run/deployed/#{t}.up")).to_i
+COMPOSE = ["docker", "compose", "-f", File.join(ROOT, "deploy/compose.yml")]
+vol = "workshops_#{t}-data"
+stamp = Time.now.utc.strftime("%Y%m%d%H%M%S")
+backups = File.join(ROOT, "run/backups")
+FileUtils.mkdir_p(backups)
+ids = JSON.parse(File.read(File.join(ROOT, "contract/seed.json")))["workshops"].map { |w| w["id"] }
+services = ["#{t}-web", "#{t}-worker"]
+
+def sh(*cmd) = system(*cmd, out: File::NULL, err: File::NULL) || abort("failed: #{cmd.join(" ")}")
+
+def get(port, path)
+  Net::HTTP.get_response(URI("http://127.0.0.1:#{port}#{path}"))
+rescue SystemCallError, IOError, Net::ReadTimeout
+  nil
+end
+
+def state(port, ids)
+  ids.to_h do |id|
+    r = get(port, "/api/workshops/#{id}")
+    [id, r&.code == "200" ? JSON.parse(r.body)["remaining"] : r&.code]
+  end
+end
+
+def ready?(port, secs)
+  deadline = Time.now + secs
+  until Time.now > deadline
+    return true if get(port, "/ready")&.code == "200"
+    sleep 0.2
+  end
+  false
+end
+
+def step(msg) = puts("#{Time.now.strftime("%H:%M:%S")}  #{msg}")
+
+def book(port, id)
+  c = Acceptance::Client.new("http://127.0.0.1:#{port}")
+  c.sign_in("ken@example.test")
+  c.post_json("/api/workshops/#{id}/bookings", "", headers: c.csrf_header).status
+end
+
+abort "#{t} is not ready" unless ready?(port, 60)
+before = state(port, ids)
+step "state at backup: #{before}"
+sh(*COMPOSE, "stop", *services)
+sh("docker", "run", "--rm", "-v", "#{vol}:/data", "-v", "#{backups}:/backup", "debian:trixie-slim",
+   "sh", "-c", "mkdir /backup/#{t}-#{stamp} && cp -a /data/. /backup/#{t}-#{stamp}/")
+step "cold backup: run/backups/#{t}-#{stamp} (#{Dir.children(File.join(backups, "#{t}-#{stamp}")).sort.join(", ")})"
+sh(*COMPOSE, "start", *services)
+abort "not ready after the backup" unless ready?(port, 30)
+
+# A change after the backup.
+booked = ids.find { |id| before[id].is_a?(Integer) && before[id] > 0 && book(port, id) == 201 }
+abort "could not book a seat after the backup" unless booked
+step "booked workshop #{booked} after the backup: remaining #{before[booked]} -> #{state(port, ids)[booked]}"
+
+# Lose the data. `compose start` also starts the migrate dependency, which creates a
+# fresh, empty, fully migrated database: the app comes up ready, holding none of the data.
+sh(*COMPOSE, "stop", *services)
+sh("docker", "run", "--rm", "-v", "#{vol}:/data", "debian:trixie-slim", "sh", "-c", "rm -rf /data/* /data/.[!.]*")
+sh(*COMPOSE, "start", *services)
+abort "not ready after the wipe" unless ready?(port, 30)
+wiped = state(port, ids)
+step "volume wiped: migrate re-created an empty schema; /ready 200, workshops #{wiped}"
+abort "the wipe left data behind" if wiped.values.any? { |v| v.is_a?(Integer) }
+
+# Restore. The chown matters: a backup on a Docker Desktop bind mount comes back owned by
+# root, and SQLite then refuses writes from the app user ("attempt to write a readonly
+# database") while reads and /ready still pass.
+sh(*COMPOSE, "stop", *services)
+sh("docker", "run", "--rm", "-v", "#{vol}:/data", "-v", "#{backups}:/backup", "debian:trixie-slim",
+   "sh", "-c", "rm -rf /data/* /data/.[!.]* && cp -a /backup/#{t}-#{stamp}/. /data/ && chown -R \"$(stat -c %u:%g /data)\" /data")
+started = Time.now
+sh(*COMPOSE, "start", *services)
+abort "not ready after the restore" unless ready?(port, 60)
+restored = state(port, ids)
+step format("restored and ready in %.1fs: %s", Time.now - started, restored)
+
+# Reads alone pass on a read-only database; book the same seat again to prove writes work.
+write = book(port, booked)
+step "write after restore: booking workshop #{booked} again -> #{write}"
+ok = restored == before && write == 201
+puts ok ? "PASS #{t}: state equals the backup, the later booking is gone, writes work" : "FAIL #{t}: state #{restored} vs #{before}, write #{write}"
+exit(ok ? 0 : 1)

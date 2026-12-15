@@ -1,0 +1,23 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [road-native, road-rack, roda, sinatra, hanami, rails, axum, loco]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with: {ruby-version: "4.0"}
+      - run: gem install minitest
+      - run: bin/deploy-local --lifecycle ${{ matrix.app }}
+      - run: bin/acceptance --deployed ${{ matrix.app }}
+      - if: always()
+        run: cat run/deployed/lifecycle.txt run/acceptance/*.txt || true

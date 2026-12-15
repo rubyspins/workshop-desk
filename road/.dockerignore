@@ -1,0 +1,7 @@
+build/
+*.sqlite3
+*.sqlite3-*
+.bundle/
+mail/
+storage/
+tmp/

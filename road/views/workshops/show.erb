@@ -1,0 +1,28 @@
+<%# locals: (workshop:, remaining:, user:, csrf:, error: nil) %>
+<h1><%= workshop["title"] %></h1>
+<% if workshop["poster"] %>
+<img src="/workshops/<%= workshop["id"] %>/poster" alt="Poster for <%= workshop["title"] %>" width="320">
+<% end %>
+<p>Starts <%= Desk.human_time(workshop["starts_at"]) %><% if workshop["room"] %> · Room <%= workshop["room"] %><% end %></p>
+<p>Remaining seats: <%= remaining %> of <%= workshop["capacity"] %></p>
+<% if workshop["canceled_at"] %>
+<p class="error">This workshop was canceled.</p>
+<% end %>
+<% if error %>
+<p class="error" role="alert"><%= error %></p>
+<% end %>
+<% if user && user["role"] == "member" %>
+<form method="post" action="/workshops/<%= workshop["id"] %>/bookings">
+  <%== csrf %>
+  <button>Book a seat</button>
+</form>
+<% elsif user.nil? %>
+<p><a href="/login">Sign in</a> to book a seat.</p>
+<% end %>
+<% if user && user["role"] == "organizer" %>
+<p><a href="/workshops/<%= workshop["id"] %>/edit">Edit</a></p>
+<form method="post" action="/workshops/<%= workshop["id"] %>/cancel">
+  <%== csrf %>
+  <button>Cancel workshop</button>
+</form>
+<% end %>

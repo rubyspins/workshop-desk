@@ -1,0 +1,16 @@
+{
+  "password": "password",
+  "users": [
+    { "id": 1, "email": "organizer@example.test", "name": "Oda Organizer", "role": "organizer" },
+    { "id": 2, "email": "mei@example.test", "name": "Mei Member", "role": "member" },
+    { "id": 3, "email": "ken@example.test", "name": "Ken Member", "role": "member" }
+  ],
+  "workshops": [
+    { "id": 1, "title": "将棋入門ワークショップ", "starts_at": "+7d", "capacity": 1 },
+    { "id": 2, "title": "Tsume Shogi Clinic", "starts_at": "+14d", "capacity": 1 },
+    { "id": 3, "title": "Opening Theory Review", "starts_at": "-7d", "capacity": 10 }
+  ],
+  "bookings": [
+    { "id": 1, "workshop_id": 2, "user_id": 3 }
+  ]
+}

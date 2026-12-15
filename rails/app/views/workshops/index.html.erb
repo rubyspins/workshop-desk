@@ -1,0 +1,20 @@
+<h1>Workshops</h1>
+<%= form_with url: workshops_path, method: :get, role: "search" do |f| %>
+  <%= f.label :q, "Search" %>
+  <%= f.search_field :q, value: @q %>
+  <%= f.submit "Search", name: nil %>
+<% end %>
+<% if @workshops.empty? %>
+  <p>No workshops found.</p>
+<% else %>
+  <ul>
+    <% @workshops.each do |w| %>
+      <li><%= link_to w.title, workshop_path(w) %> · <%= w.starts_at.utc.strftime("%Y-%m-%d %H:%M UTC") %> ·
+        <%= w.canceled? ? "canceled" : "#{w.remaining_seats} of #{w.capacity} seats left" %></li>
+    <% end %>
+  </ul>
+<% end %>
+<p>
+  <%= link_to "Previous", workshops_path(q: @q, page: @page - 1) if @page > 1 %>
+  <%= link_to "Next", workshops_path(q: @q, page: @page + 1) if @more %>
+</p>

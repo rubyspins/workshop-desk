@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <%= csrf_meta_tags&.html_safe %>
+    <title>Workshop Desk</title>
+    <%= favicon_tag %>
+    <%= stylesheet_tag "app" %>
+  </head>
+  <body>
+    <nav>
+      <a href="/workshops">Workshops</a>
+      <% if current_user %>
+        <a href="/bookings">My Bookings</a>
+        <% if current_user.organizer? %><a href="/workshops/new">New workshop</a><% end %>
+        <%= form_for "/logout", method: :post do |f| %>
+          <span class="muted"><%= current_user.name %></span> <%= f.submit "Sign out" %>
+        <% end %>
+      <% else %>
+        <a href="/login">Sign in</a>
+      <% end %>
+    </nav>
+    <main>
+      <%= yield %>
+    </main>
+  </body>
+</html>

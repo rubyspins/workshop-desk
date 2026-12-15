@@ -1,0 +1,4 @@
+Hello {{ p.user_name }},
+
+You have a seat at {{ p.title }} on {{ starts }}.
+Booking {{ p.booking_id }}. Cancel any time from My Bookings.

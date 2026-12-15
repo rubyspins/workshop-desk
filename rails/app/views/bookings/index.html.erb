@@ -1,0 +1,11 @@
+<h1>My Bookings</h1>
+<% if @bookings.empty? %>
+  <p>No bookings yet.</p>
+<% else %>
+  <ul>
+    <% @bookings.each do |b| %>
+      <li><%= link_to b.workshop.title, workshop_path(b.workshop) %> · <%= b.workshop.starts_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+        <%= button_to "Cancel booking", cancel_booking_path(b), form: {style: "display:inline"} %></li>
+    <% end %>
+  </ul>
+<% end %>

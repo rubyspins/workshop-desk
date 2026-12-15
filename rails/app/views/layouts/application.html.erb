@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title><%= content_for(:title) || "Workshop Desk" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= yield :head %>
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <nav>
+      <%= link_to "Workshops", workshops_path %>
+      <% if current_user %>
+        <%= link_to "My Bookings", bookings_path %>
+        <%= link_to "New workshop", new_workshop_path if current_user.organizer? %>
+        <span class="muted"><%= current_user.name %></span>
+        <%= button_to "Sign out", logout_path %>
+      <% else %>
+        <%= link_to "Sign in", login_path %>
+      <% end %>
+    </nav>
+    <main>
+      <%= yield %>
+    </main>
+  </body>
+</html>

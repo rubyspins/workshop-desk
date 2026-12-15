@@ -1,0 +1,18 @@
+<h1>Workshops</h1>
+<form method="get" action="/workshops" role="search">
+  <label>Search <input type="search" name="q" value="<%= q %>"></label>
+  <button>Search</button>
+</form>
+<% if workshops.empty? %>
+  <p>No workshops found.</p>
+<% else %>
+  <ul>
+    <% workshops.each do |w| %>
+      <li><a href="<%= w.path %>"><%= w.title %></a> · <%= w.starts %> · <%= w.seats_label %></li>
+    <% end %>
+  </ul>
+<% end %>
+<p>
+  <% if prev_href %><a href="<%= prev_href %>">Previous</a><% end %>
+  <% if next_href %><a href="<%= next_href %>">Next</a><% end %>
+</p>
