@@ -57,6 +57,10 @@ def book(port, id)
 end
 
 abort "#{t} is not ready" unless ready?(port, 60)
+# A booking in the backup, so it differs from the sample data that Rails' db:prepare loads
+# into an empty database.
+kept = ids.select { |id| state(port, [id])[id].is_a?(Integer) }.max_by { |id| state(port, [id])[id] }
+abort "could not book a seat before the backup" unless kept && book(port, kept) == 201
 before = state(port, ids)
 step "state at backup: #{before}"
 sh(*COMPOSE, "stop", *services)
@@ -72,14 +76,14 @@ abort "could not book a seat after the backup" unless booked
 step "booked workshop #{booked} after the backup: remaining #{before[booked]} -> #{state(port, ids)[booked]}"
 
 # Lose the data. `compose start` also starts the migrate dependency, which creates a
-# fresh, empty, fully migrated database: the app comes up ready, holding none of the data.
+# fresh, fully migrated database: the app comes up ready, without the bookings.
 sh(*COMPOSE, "stop", *services)
 sh("docker", "run", "--rm", "-v", "#{vol}:/data", "debian:trixie-slim", "sh", "-c", "rm -rf /data/* /data/.[!.]*")
 sh(*COMPOSE, "start", *services)
 abort "not ready after the wipe" unless ready?(port, 30)
 wiped = state(port, ids)
-step "volume wiped: migrate re-created an empty schema; /ready 200, workshops #{wiped}"
-abort "the wipe left data behind" if wiped.values.any? { |v| v.is_a?(Integer) }
+step "volume wiped: migrate re-created the schema; /ready 200, workshops #{wiped}"
+abort "the wipe left data behind" if wiped == before
 
 # Restore. The chown matters: a backup on a Docker Desktop bind mount comes back owned by
 # root, and SQLite then refuses writes from the app user ("attempt to write a readonly
