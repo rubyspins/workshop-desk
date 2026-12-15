@@ -1,9 +1,9 @@
 GIT
-  remote: https://github.com/rubyspins/road.git
-  revision: aa7cde4447574c87c4e3069ed3fb72432c0df19a
-  tag: v0.6.0
+  remote: https://github.com/rubyspins/spin-road.git
+  revision: 65382cc70d64374bf7b6e286e844245e4342affa
+  tag: v0.7.0
   specs:
-    road (0.6.0)
+    spin-road (0.7.0)
 
 GIT
   remote: https://github.com/rubyspins/spinoff.git
@@ -53,16 +53,16 @@ PLATFORMS
 DEPENDENCIES
   puma
   rack (~> 3.2)
-  road!
   spin-off!
+  spin-road!
 
 CHECKSUMS
   mini_portile2 (2.8.9) sha256=0cd7c7f824e010c072e33f68bc02d85a00aeb6fce05bb4819c03dfd3c140c289
   nio4r (2.7.5) sha256=6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1
   puma (8.2.0) sha256=236da0618bbdfeca3e386cbe62ec186f712ec6f1227a8569a531392dcd9f8fde
   rack (3.2.9) sha256=8235c1d08f0c461bedcff4413bbeba888173e5b09e1332ae951c98f0ee460dcc
-  road (0.6.0)
   spin-off (0.8.4)
+  spin-road (0.7.0)
   sqlite3 (2.10.2) sha256=f1ea68cd3287f8a49f39a088ac9e4bd0ef4e7f394c3d4a60dd4c7e44b0566964
   sqlite3 (2.10.2-aarch64-linux-gnu) sha256=e9aea2c2b3476fc875dd8a89313a9a2862818519c0186bfb5b56d6f57bb08d98
   sqlite3 (2.10.2-aarch64-linux-musl) sha256=4986fc40cdf21342362b72a941df28e95cfe0e644f3ad2532d948b157c39dbee

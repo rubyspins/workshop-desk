@@ -4,12 +4,12 @@ One small booking app built eight times, to compare web stacks on the same work:
 
 | App | Stack |
 | --- | --- |
-| `road-native` | [Road](https://github.com/rubyspins/road) and [Spinoff](https://github.com/rubyspins/spinoff), compiled with Spinel |
+| `road-native` | [Spin Road](https://github.com/rubyspins/spin-road) and [Spinoff](https://github.com/rubyspins/spinoff), compiled with Spinel |
 | `road-rack` | The same source on CRuby and Puma |
 | `roda`, `sinatra`, `hanami`, `rails` | Ruby on Puma |
 | `axum`, `loco` | Rust |
 
-We maintain Road and Spinoff. If another app isn't written the way its community would write it, please open a pull request.
+We maintain Spin Road and Spinoff. If another app isn't written the way its community would write it, please open a pull request.
 
 ## Run one
 
@@ -34,6 +34,6 @@ bench/run
 
 Each app gets one web process with one request thread. The results compare these complete apps, not languages in general: logging, queries, sessions and templates all differ.
 
-Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags.
+Spin Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags.
 
 MIT License.
