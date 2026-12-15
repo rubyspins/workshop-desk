@@ -29,27 +29,30 @@ On Linux, with `wrk` installed, after deploying the apps:
 
 ```sh
 bin/down --deployed
-bench/run
+bench/real   # signed-in pages, bookings, logins and WebSockets
+bench/run    # single endpoints
 ```
 
-Requests per second on 15 December 2026, median of four runs (two in each order):
+Results from 15 December 2026, median of two runs in opposite orders, with no failed requests:
 
-| App | JSON | HTML list | Book and cancel | Memory |
+| App | Mixed, per second | 99% within | JSON, per second | Memory, 500 WebSockets |
 | --- | ---: | ---: | ---: | ---: |
-| road-native | 12,802 | 11,472 | 2,536 | 15 MB |
-| axum | 11,515 | 2,448 | 1,825 | 13 MB |
-| loco | 6,287 | 4,915 | 1,552 | 27 MB |
-| road-rack | 4,923 | 3,886 | 2,413 | 97 MB |
-| roda | 2,790 | 1,254 | 1,397 | 137 MB |
-| sinatra | 1,741 | 1,088 | 1,108 | 116 MB |
-| rails | 1,062 | 701 | 298 | 201 MB |
-| hanami | 786 | 677 | 598 | 132 MB |
+| road-native | 8,500 | 7 ms | 13,795 | 17 MB |
+| axum | 7,264 | 6 ms | 13,140 | 75 MB |
+| road-rack | 3,620 | 12 ms | 5,066 | 92 MB |
+| loco | 3,393 | 13 ms | 6,171 | 94 MB |
+| roda | 1,350 | 43 ms | 2,796 | 87 MB |
+| sinatra | 1,159 | 54 ms | 1,588 | 103 MB |
+| hanami | 497 | 121 ms | 783 | 132 MB |
+| rails | 404 | 230 ms | 944 | 225 MB |
 
-The machine was a shared 2 vCPU Skylake cloud server with Debian 13, with `wrk` on the same machine. Road was v0.6.0; v0.7.0 only renames the gem.
+*Mixed* is 32 connections from a signed-in member reading pages and JSON while another member books and cancels. Each app ran one web process with one request thread on a shared 2 vCPU server, with `wrk` on the same machine.
 
-Compare the HTML column with care: for visitors who aren't signed in, Road skips a session write that other apps may make. JSON is the fairest comparison.
+These are complete apps, not languages. What to know before quoting them:
 
-Each app gets one web process with one request thread. The results compare these complete apps, not languages in general: logging, queries, sessions and templates all differ.
+- **Rust can go faster.** Most of Axum's time goes to SQLx and logging. With SQLite called directly and logging off, the same Axum endpoint served about 32,600 JSON requests per second. Road without logging served about 15,500.
+- **One worker stops for a login.** While someone signed in repeatedly, road-native with one worker fell to 281 JSON requests per second. With two workers, the production default, it served over 8,000.
+- **WebSocket designs differ.** Road reads the new seat count once and broadcasts it. Axum and Loco query once per socket, and Roda, Sinatra, Hanami and road-rack poll.
 
 Spin Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags.
 

@@ -1,0 +1,206 @@
+#!/usr/bin/env ruby
+# encoding: utf-8
+# Closer to real use than bench/run. Same setup: production images, one web process, one
+# request thread, wrk on the same machine, 32 connections. Linux only.
+#
+#   bench/real                        # every target
+#   LABEL=b bench/real axum roda      # some
+#   ENVS="WORKERS=2" bench/real road-native
+#   bench/real --render a b           # one table, median of the runs
+#
+#   list     signed in: the workshop list (a session, a user, a query and a template)
+#   page     signed in: one workshop page
+#   mix      signed in: list, page, JSON and My Bookings, while one more member books and
+#            cancels without a pause
+#   login    GET JSON while another client signs in over and over: does password hashing
+#            hold up everyone else?
+#   sockets  500 open live-seat WebSockets. `deliver` is the time from a booking request
+#            until all 500 have the new count; `mix` runs again with them open.
+require_relative "support"
+require "securerandom"
+
+SOCKETS = Integer(ENV.fetch("SOCKETS", "500"))
+LABEL = ENV.fetch("LABEL", "real")
+ENVS = ENV.fetch("ENVS", "").split.to_h { |pair| pair.split("=", 2) }
+COLUMNS = %w[list page mix mix_p99 writes login login_p99 logins ws_mb ws_kb_each deliver_ms mix_ws mix_ws_p99]
+
+def render(labels)
+  rows = labels.flat_map { |l| JSON.parse(File.read(File.join(OUT, "real-#{l}.json")))["runs"] }
+  puts "| App | #{COLUMNS.join(" | ")} | errors |", "|---|#{"---:|" * (COLUMNS.size + 1)}"
+  rows.group_by { |r| r["target"] }.sort_by { |_, rs| -median(rs.map { |r| r["mix"] }) }.each do |target, rs|
+    cells = COLUMNS.map { |c| median(rs.map { |r| r[c] }).then { |v| v >= 100 ? v.round : v.round(1) } }
+    puts "| #{target} | #{cells.join(" | ")} | #{rs.sum { |r| r["errors"] }} |"
+  end
+end
+
+if ARGV.first == "--render"
+  render(ARGV.drop(1))
+  exit
+end
+
+# One live-seat socket: connects, then keeps the last count it was sent.
+class Seat
+  attr_reader :io, :count
+
+  def initialize(cable)
+    @io = TCPSocket.new("127.0.0.1", PORT)
+    @buf = "".b
+    path = cable ? "/cable" : "/workshops/1/live"
+    @io.write("GET #{path} HTTP/1.1\r\nHost: 127.0.0.1:#{PORT}\r\nOrigin: #{BASE}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" \
+              "Sec-WebSocket-Key: #{[SecureRandom.random_bytes(16)].pack("m0")}\r\nSec-WebSocket-Version: 13\r\n\r\n")
+    fill until @buf.include?("\r\n\r\n")
+    head, @buf = @buf.split("\r\n\r\n", 2)
+    raise "upgrade refused: #{head.lines.first}" unless head.start_with?("HTTP/1.1 101")
+    send_text(JSON.generate(command: "subscribe", identifier: JSON.generate(channel: "SeatsChannel", workshop_id: 1))) if cable
+    parse
+    read until @count
+  end
+
+  def send_text(text) = frame(1, text)
+
+  def frame(opcode, data)
+    size = data.bytesize
+    head = size < 126 ? [0x80 | opcode, 0x80 | size].pack("CC") : [0x80 | opcode, 0xFE, size].pack("CCn")
+    @io.write(head + "\0\0\0\0" + data) # a zero mask leaves the data as it is
+  end
+
+  def fill
+    @io.wait_readable(10) or raise "socket timed out"
+    @buf << @io.readpartial(16_384)
+  end
+
+  def read
+    fill
+    parse
+  end
+
+  # Applies every whole frame; the first may arrive together with the handshake.
+  def parse
+    while @buf.bytesize >= 2
+      size = @buf.getbyte(1) & 0x7F
+      from = 2
+      size, from = @buf.unpack1("n", offset: 2), 4 if size == 126
+      break if @buf.bytesize < from + size
+      opcode = @buf.getbyte(0) & 0x0F
+      data = @buf.byteslice(from, size)
+      @buf = @buf.byteslice(from + size, @buf.bytesize)
+      frame(10, data) if opcode == 9
+      raise "server closed the socket" if opcode == 8
+      @count = $1.to_i if opcode == 1 && data =~ /"remaining":\s*(\d+)/
+    end
+  end
+end
+
+# Milliseconds until every socket shows `count`, after the block changed it.
+def delivery(seats, count)
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  yield
+  waiting = seats.to_h { |s| [s.io, s] }
+  waiting.delete_if { |_, s| s.count == count }
+  until waiting.empty?
+    ready, = IO.select(waiting.keys, nil, nil, 10)
+    raise "#{waiting.size} sockets never got the count" if ready.nil?
+    ready.each { |io| waiting[io].read; waiting.delete(io) if waiting[io].count == count }
+  end
+  (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000
+end
+
+def measure(name)
+  pid = start(name, ENVS)
+  member = lambda do |email|
+    c = Acceptance::Client.new(BASE)
+    c.sign_in(email)
+    c
+  end
+  ken = member.call("ken@example.test")
+  mei = member.call("mei@example.test")
+  cookie = ->(c) { c.cookies.map { |k, v| "#{k}=#{v}" }.join("; ") }
+  csrf = ken.csrf_header["X-CSRF-Token"]
+  headers = {"X-CSRF-Token" => csrf, "Accept" => "application/json"}
+  tidy = -> { ken.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.uniq.each { |id| ken.delete("/api/bookings/#{id}", headers: headers) } }
+  tidy.call
+  env = {"BENCH_COOKIE" => cookie.call(mei)}
+  writer = {"BENCH_COOKIE" => cookie.call(ken), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1"}
+  load = ["-t2", "-c32"]
+  mix = [*load, "-s", File.join(__dir__, "mix.lua"), BASE]
+  row = {target: ENVS.empty? ? name : "#{name} #{ENVS.map { |p| p.join("=") }.join(" ")}", errors: 0}
+  note = lambda do |key, log|
+    r = parse(log)
+    row[:errors] += r[:errors]
+    row[key] = r[:rps]
+    row[:"#{key}_p99"] = r[:p99_ms]
+  end
+
+  # Signed-in pages really are signed in.
+  abort "#{name}: not signed in" unless mei.get("/bookings").status == 200 && mei.get("/workshops").body.include?("Mei")
+
+  {list: "/workshops", page: "/workshops/2"}.each do |key, path|
+    args = [*load, "-H", "Cookie: #{env["BENCH_COOKIE"]}", BASE + path]
+    wrk(2, args, {})
+    note.call(key, wrk(6, args, {}))
+  end
+
+  mixed = lambda do |key|
+    wrk(2, mix, env)
+    writes = Thread.new { wrk(8, ["-t1", "-c1", "-s", File.join(__dir__, "pair.lua"), BASE], writer) }
+    note.call(key, wrk(8, mix, env))
+    done = parse(writes.value)
+    row[:errors] += done[:errors]
+    row[:writes] ||= done[:rps]
+    tidy.call
+  end
+  mixed.call(:mix)
+
+  logins = 0
+  finished = false
+  signing_in = Thread.new { (member.call("ken@example.test"); logins += 1) until finished }
+  note.call(:login, wrk(6, [*load, "#{BASE}/api/workshops/2"], {}))
+  finished = true
+  signing_in.join
+  row[:logins] = (logins / 6.0).round(1)
+
+  before = usage(pid).last
+  cable = name == "rails"
+  seats = SOCKETS.times.map { Seat.new(cable) }
+  sleep 1
+  row[:ws_mb] = usage(pid).last.round
+  row[:ws_kb_each] = ((usage(pid).last - before) * 1024 / SOCKETS).round(1)
+  times = 10.times.flat_map do
+    id = nil
+    booked = delivery(seats, 0) { id = ken.post_json("/api/workshops/1/bookings", "", headers: headers).json["id"] }
+    sleep 0.2
+    cancelled = delivery(seats, 1) { ken.delete("/api/bookings/#{id}", headers: headers) }
+    sleep 0.2
+    [booked, cancelled]
+  end
+  row[:deliver_ms] = median(times).round(1)
+  # Keep reading the sockets, so nothing backs up while the mix runs with its writer.
+  reading = true
+  reader = Thread.new do
+    by_io = seats.to_h { |s| [s.io, s] }
+    while reading
+      ready, = IO.select(by_io.keys, nil, nil, 0.2)
+      ready&.each { |io| by_io[io].read }
+    end
+  end
+  mixed.call(:mix_ws)
+  reading = false
+  reader.join
+  seats.each { |s| s.io.close }
+  puts "#{row[:target]}: " + COLUMNS.map { |c| "#{c} #{row[c.to_sym]}" }.join("  ") + "  errors #{row[:errors]}"
+  row
+rescue RuntimeError, SystemCallError, EOFError => e
+  puts "#{name}: FAILED #{e.class}: #{e.message}; so far #{row.inspect}"
+  nil
+ensure
+  seats&.each { |s| s.io.close unless s.io.closed? }
+  stop
+end
+
+FileUtils.mkdir_p(OUT)
+puts machine
+runs = (ARGV.empty? ? Targets::ALL.keys : ARGV).map { |name| measure(name) }
+file = File.join(OUT, "real-#{LABEL}.json")
+File.write(file, JSON.pretty_generate(machine: machine, date: Time.now.utc.strftime("%Y-%m-%d"), sockets: SOCKETS, runs: runs.compact) + "\n")
+puts "saved #{file}"
+exit 1 if runs.any? { |r| r.nil? || r[:errors] > 0 }
