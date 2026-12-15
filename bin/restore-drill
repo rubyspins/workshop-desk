@@ -1,9 +1,9 @@
 #!/usr/bin/env ruby
 # encoding: utf-8
 # Restore rehearsal for one deployed target: cold backup of its volume, a booking made
-# after the backup, a wiped volume (the app comes back empty), then a restore from the
-# backup. The API state after the restore must equal the state at backup time, without
-# the later booking, and writes must work.
+# after the backup, a wiped volume, then a restore from the backup. The API state after
+# the restore must equal the state at backup time, without the later booking, and writes
+# must work.
 # Usage: bin/restore-drill [target]   (default roda; run bin/deploy-local first)
 require "json"
 require "net/http"
@@ -57,10 +57,12 @@ def book(port, id)
 end
 
 abort "#{t} is not ready" unless ready?(port, 60)
-# A booking in the backup, so it differs from the sample data that Rails' db:prepare loads
-# into an empty database.
-kept = ids.select { |id| state(port, [id])[id].is_a?(Integer) }.max_by { |id| state(port, [id])[id] }
-abort "could not book a seat before the backup" unless kept && book(port, kept) == 201
+# Cancel a booking from the sample data first, so the backup differs from what Rails'
+# db:prepare loads into an empty database.
+ken = Acceptance::Client.new("http://127.0.0.1:#{port}")
+ken.sign_in("ken@example.test")
+cancelled = ken.delete("/api/bookings/1", headers: ken.csrf_header).status
+abort "could not cancel the sample booking (#{cancelled}): deploy again for fresh data" unless cancelled == 204
 before = state(port, ids)
 step "state at backup: #{before}"
 sh(*COMPOSE, "stop", *services)
