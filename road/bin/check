@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the app's tests on CRuby (test/app_test.rb, then the socket test), builds the service and the test natively with road-build,
-# and runs the native test. Run it from anywhere; it works in the app's directory. Exits 1
+# and runs the native test. Checks the Dockerfile's Spinel pin too. Run it from anywhere; it works in the app's directory. Exits 1
 # when a test fails on either runtime (the full output is in build/test-*.txt).
 #
 #   SPINEL_ROOT=/path/to/spinel bin/check          # SPINEL_ROOT unset: CRuby only
@@ -10,6 +10,14 @@ export LANG="${LANG:-en_US.UTF-8}"
 mkdir -p build
 
 status=0
+# Dockerfile.native builds with the Spinel revision Road pins; a Road update has to move both.
+pin="$(bundle exec ruby -r road/version -e 'print Road::SPINEL')"
+if grep -qx "ARG SPINEL_REF=$pin" Dockerfile.native; then
+  echo "pin:    Dockerfile.native matches Road::SPINEL"
+else
+  echo "pin:    set SPINEL_REF in Dockerfile.native to $pin (Road::SPINEL)"
+  status=1
+fi
 bundle exec ruby test/app_test.rb > build/test-ruby.txt 2>&1 || status=1
 echo "ruby:   $(tail -n 1 build/test-ruby.txt)"
 # Live seats over real sockets under Puma: threads and fork, so CRuby only.
