@@ -211,7 +211,7 @@ class DeskApp < Road
       workshop_form("Edit workshop", "/workshops/#{id}", values, [], user)
     end
 
-    # Forms can only POST, and Road has no method override, so the update is a POST.
+    # Forms can only POST, so the update is a POST (no method_override).
     post "/:id(int)", max_body: Workshops::MAX_FORM do |id|
       user = require_organizer!
       workshop = Workshops.find(id)

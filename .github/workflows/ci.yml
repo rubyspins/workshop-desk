@@ -5,6 +5,23 @@ on:
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
+  road-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: {LANG: C.UTF-8}
+    defaults: {run: {working-directory: road}}
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev libssl-dev
+      - uses: ruby/setup-ruby@v1
+        with: {ruby-version: "4.0", bundler-cache: true, working-directory: road}
+      - uses: actions/cache@v6 # the Spinel compiler road test installs
+        with:
+          path: ~/.cache/spin-road
+          key: spinel-${{ runner.os }}-${{ hashFiles('road/Gemfile.lock') }}
+      - run: bundle exec road test
+      - if: failure()
+        run: tail -n 40 build/*.txt build/*.log
   acceptance:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

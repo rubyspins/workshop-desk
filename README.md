@@ -54,6 +54,4 @@ These are complete apps, not languages. What to know before quoting them:
 - **One worker stops for a login.** While someone signed in repeatedly, road-native with one worker fell to 281 JSON requests per second. With two workers, the production default, it served over 8,000.
 - **WebSocket designs differ.** Road reads the new seat count once and broadcasts it. Axum and Loco query once per socket, and Roda, Sinatra, Hanami and road-rack poll.
 
-Spin Road and Spinoff are not on RubyGems yet, so `road/Gemfile` uses their Git tags.
-
 MIT License.
