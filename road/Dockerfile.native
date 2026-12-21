@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential git curl ca-certificates pkg-config libsqlite3-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 ARG SPINEL_REPO=https://github.com/rubyspins/spinel
-ARG SPINEL_REF=befde675d60c2da3b7c79623d037a88dc299922a
+ARG SPINEL_REF=73b9ab8a388d8026da09d7ee8c20d0b8810f894e
 RUN git init --quiet /spinel \
  && git -C /spinel remote add origin "$SPINEL_REPO" \
  && git -C /spinel fetch --depth=1 origin "$SPINEL_REF" \
@@ -17,7 +17,6 @@ RUN git init --quiet /spinel \
  && make -C /spinel -j"$(nproc)"
 WORKDIR /app
 COPY Gemfile Gemfile.lock ./
-# spin-road and spin-off come from their GitHub release tags, pinned by commit in Gemfile.lock.
 RUN bundle config set --local frozen true \
  && bundle install --jobs 4 && rm -rf /usr/local/bundle/cache
 COPY . .

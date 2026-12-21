@@ -2,11 +2,10 @@
 # road-rack: the same app on CRuby under Puma.
 # Build context: road/; named context `contract` (seed).
 FROM ruby:4.0.10-slim-trixie AS build
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential git ca-certificates pkg-config libsqlite3-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates pkg-config libsqlite3-dev \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Gemfile Gemfile.lock ./
-# spin-road and spin-off come from their GitHub release tags, pinned by commit in Gemfile.lock.
 RUN bundle config set --local frozen true \
  && bundle install --jobs 4 && rm -rf /usr/local/bundle/cache
 COPY . .
