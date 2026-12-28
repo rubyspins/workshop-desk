@@ -1,0 +1,22 @@
+# What reek found when spin-lint was added. Written by spin-lint --todo: fix and remove, don't add.
+detectors:
+  BooleanParameter:
+    exclude:
+    - Acceptance::WS#self.open
+    - Targets#self.running
+  MissingSafeMethod:
+    exclude:
+    - App
+    - Desk::Action
+    - Desk::Actions::API::Action
+    - DeskApp
+  UncommunicativeMethodName:
+    exclude:
+    - ApiTest#test_booking_lifecycle_201_then_204
+    - BookingTest#test_duplicate_and_sold_out_are_409
+    - BrowseTest#test_unknown_workshop_is_404
+    - DeskApp#h
+    - LiveTest#test_unknown_workshop_is_404
+    - Mailer#self.h
+    - OpsTest#test_unknown_html_route_is_404
+    - OrganizerTest#test_validation_errors_rerender_with_422
