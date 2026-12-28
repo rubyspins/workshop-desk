@@ -7,7 +7,7 @@ Spinoff.migration(3) do |schema|
     t.foreign_key :workshop_id, :workshops, null: false, on_delete: :cascade
     t.foreign_key :user_id, :users, null: false, on_delete: :cascade
     t.datetime :created_at, null: false
-    t.index [:workshop_id, :user_id], unique: true
+    t.index %i[workshop_id user_id], unique: true
     t.index :user_id
   end
 end

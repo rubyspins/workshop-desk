@@ -15,7 +15,11 @@ Desk.migrate
 Seed.load(File.expand_path("../../contract/seed.json", __dir__))
 
 class DomainTest < Minitest::Test
-  def run(*) = (r = nil; DB.transaction(rollback: :always, auto_savepoint: true) { r = super }; r)
+  def run(*)
+    (r = nil
+     DB.transaction(rollback: :always, auto_savepoint: true) { r = super }
+     r)
+  end
 
   def refusal(workshop_id, user_id)
     Bookings.book(workshop_id, user_id)
@@ -35,9 +39,9 @@ class DomainTest < Minitest::Test
   end
 
   def test_validation
-    _, errors = Workshops.validate({"title" => "", "starts_at" => "soon", "capacity" => "0"}, nil, 0)
+    _, errors = Workshops.validate({ "title" => "", "starts_at" => "soon", "capacity" => "0" }, nil, 0)
     assert_equal 3, errors.size
-    _, errors = Workshops.validate({"title" => "ok", "starts_at" => "2030-01-01T10:00", "capacity" => "2"}, nil, 3)
+    _, errors = Workshops.validate({ "title" => "ok", "starts_at" => "2030-01-01T10:00", "capacity" => "2" }, nil, 3)
     assert_equal ["Capacity cannot be below the 3 seats already booked"], errors
   end
 
@@ -64,7 +68,13 @@ class HttpTest < Minitest::Test
   include Rack::Test::Methods
 
   def app = App.app
-  def run(*) = (r = nil; DB.transaction(rollback: :always, auto_savepoint: true) { r = super }; r)
+
+  def run(*)
+    (r = nil
+     DB.transaction(rollback: :always, auto_savepoint: true) { r = super }
+     r)
+  end
+
   def token = last_response.body[/name="_csrf" value="([^"]+)"/, 1]
 
   def sign_in(email)
@@ -106,7 +116,7 @@ class HttpTest < Minitest::Test
     assert_equal 201, last_response.status
     id = JSON.parse(last_response.body)["id"]
     post "/api/workshops/1/bookings", ""
-    assert_equal({"error" => "already_booked"}, JSON.parse(last_response.body))
+    assert_equal({ "error" => "already_booked" }, JSON.parse(last_response.body))
     delete "/api/bookings/#{id}"
     assert_equal 204, last_response.status
   end

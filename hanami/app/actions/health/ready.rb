@@ -8,6 +8,7 @@ module Desk
       # Readiness: the database answers and every migration in config/db/migrate is applied.
       class Ready < Desk::Action
         include Deps["db.gateway"]
+
         config.formats.accepted = [:json]
         config.formats.default = :json
 

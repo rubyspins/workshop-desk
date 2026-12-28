@@ -6,9 +6,10 @@ module Desk
       module Bookings
         class Create < API::Action
           include Deps[book: "bookings.book"]
+
           before :require_api_user!
 
-          STATUS = {not_found: 404, already_booked: 409, sold_out: 409, not_bookable: 422}.freeze
+          STATUS = { not_found: 404, already_booked: 409, sold_out: 409, not_bookable: 422 }.freeze
 
           def handle(request, response)
             user = current_user(request)

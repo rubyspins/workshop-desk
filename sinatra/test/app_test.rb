@@ -16,18 +16,23 @@ require_relative "../lib/mailer"
 
 DB.transaction do
   password = BCrypt::Password.create("password")
-  DB[:users].multi_insert([{id: 1, email: "organizer@example.test", name: "Oda", role: "organizer", password_digest: password},
-                           {id: 2, email: "mei@example.test", name: "Mei", role: "member", password_digest: password},
-                           {id: 3, email: "ken@example.test", name: "Ken", role: "member", password_digest: password}])
+  DB[:users].multi_insert([{ id: 1, email: "organizer@example.test", name: "Oda", role: "organizer", password_digest: password },
+                           { id: 2, email: "mei@example.test", name: "Mei", role: "member", password_digest: password },
+                           { id: 3, email: "ken@example.test", name: "Ken", role: "member", password_digest: password }])
   now = Time.now.utc
-  DB[:workshops].multi_insert([{id: 1, title: "将棋入門ワークショップ", starts_at: now + 7 * 86_400, capacity: 1, created_at: now, updated_at: now},
-                               {id: 2, title: "Tsume Shogi Clinic", starts_at: now + 14 * 86_400, capacity: 1, created_at: now, updated_at: now},
-                               {id: 3, title: "Opening Theory Review", starts_at: now - 7 * 86_400, capacity: 10, created_at: now, updated_at: now}])
+  DB[:workshops].multi_insert([{ id: 1, title: "将棋入門ワークショップ", starts_at: now + 7 * 86_400, capacity: 1, created_at: now, updated_at: now },
+                               { id: 2, title: "Tsume Shogi Clinic", starts_at: now + 14 * 86_400, capacity: 1, created_at: now, updated_at: now },
+                               { id: 3, title: "Opening Theory Review", starts_at: now - 7 * 86_400, capacity: 10, created_at: now,
+updated_at: now }])
   DB[:bookings].insert(id: 1, workshop_id: 2, user_id: 3, created_at: now)
 end
 
 module Rollback
-  def run(*) = (result = nil; DB.transaction(rollback: :always, auto_savepoint: true) { result = super }; result)
+  def run(*)
+    (result = nil
+     DB.transaction(rollback: :always, auto_savepoint: true) { result = super }
+     result)
+  end
 end
 
 class ModelTest < Minitest::Test
@@ -94,7 +99,7 @@ class HttpTest < Minitest::Test
     get "/api/workshops/1"
     assert_equal 304, last_response.status
     get "/api/nope"
-    assert_equal({"error" => "not_found"}, JSON.parse(last_response.body))
+    assert_equal({ "error" => "not_found" }, JSON.parse(last_response.body))
   end
 
   def test_csrf_and_api_flow

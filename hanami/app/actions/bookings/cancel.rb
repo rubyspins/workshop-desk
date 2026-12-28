@@ -5,6 +5,7 @@ module Desk
     module Bookings
       class Cancel < Desk::Action
         include Deps["repos.booking_repo"]
+
         before :require_user!
 
         def handle(request, response)

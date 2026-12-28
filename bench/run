@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# encoding: utf-8
+
 # Throughput of the production images from bin/deploy-local, one at a time. Linux only
 # (it reads cgroup v2 for CPU and memory); needs Docker, wrk and Ruby on the host.
 #
@@ -49,7 +49,7 @@ def measure(name, pass)
   client = Acceptance::Client.new(BASE)
   client.sign_in("ken@example.test")
   csrf = client.csrf_header["X-CSRF-Token"]
-  writes = {"X-CSRF-Token" => csrf, "Accept" => "application/json"}
+  writes = { "X-CSRF-Token" => csrf, "Accept" => "application/json" }
   # wrk can stop between a booking and its cancellation; cancel what is left open.
   tidy = lambda do
     client.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.uniq.each { |id| client.delete("/api/bookings/#{id}", headers: writes) }
@@ -63,7 +63,7 @@ def measure(name, pass)
     "html" => ["-t2", "-c32", "#{BASE}/workshops"],
     "pair" => ["-t1", "-c1", "-s", File.join(__dir__, "pair.lua"), BASE]
   }
-  env = {"BENCH_COOKIE" => client.cookies.map { |k, v| "#{k}=#{v}" }.join("; "), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1"}
+  env = { "BENCH_COOKIE" => client.cookies.map { |k, v| "#{k}=#{v}" }.join("; "), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1" }
   plan.map do |scenario, args|
     wrk(WARM, args, env)
     tidy.call if scenario == "pair"
@@ -72,8 +72,8 @@ def measure(name, pass)
     cpu1, rss = usage(pid)
     File.write(File.join(OUT, "#{LABEL}-#{name}-#{scenario}-#{pass}.txt"), log)
     r = parse(log)
-    row = {target: name, scenario: scenario, rps: r[:rps], p50_ms: r[:p50_ms], p99_ms: r[:p99_ms],
-           cpu: ((cpu1 - cpu0) / SECONDS).round(2), rss_mb: rss.round, errors: r[:errors]}
+    row = { target: name, scenario:, rps: r[:rps], p50_ms: r[:p50_ms], p99_ms: r[:p99_ms],
+           cpu: ((cpu1 - cpu0) / SECONDS).round(2), rss_mb: rss.round, errors: r[:errors] }
     printf("%-12s %-7s %7d req/s  p50 %6.2f ms  p99 %7.2f ms  cpu %.2f  %4d MB  errors %d\n", *row.values)
     row
   end
@@ -86,6 +86,6 @@ puts machine
 names = ARGV.empty? ? Targets::ALL.keys : ARGV
 runs = names.flat_map { |name| PASSES.times.flat_map { |pass| measure(name, pass) } }
 file = File.join(OUT, "#{LABEL}.json")
-File.write(file, JSON.pretty_generate(machine: machine, date: Time.now.utc.strftime("%Y-%m-%d"), scenarios: SCENARIOS, runs: runs) + "\n")
+File.write(file, JSON.pretty_generate(machine:, date: Time.now.utc.strftime("%Y-%m-%d"), scenarios: SCENARIOS, runs:) + "\n")
 puts "saved #{file}"
 exit 1 if runs.any? { |r| r[:errors] > 0 }

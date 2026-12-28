@@ -12,7 +12,14 @@ module Acceptance
     def [](name) = headers[name.downcase]
     def json = JSON.parse(body)
     def redirect? = (300..399).cover?(status)
-    def location = self["location"]&.then { |l| URI(l).request_uri rescue l }
+
+    def location
+      self["location"]&.then do |l|
+        URI(l).request_uri
+      rescue StandardError
+        l
+      end
+    end
   end
 
   class Client
@@ -23,17 +30,17 @@ module Acceptance
       @cookies = {}
     end
 
-    def get(path, headers: {}) = request(Net::HTTP::Get, path, headers: headers)
-    def delete(path, headers: {}) = request(Net::HTTP::Delete, path, headers: headers)
+    def get(path, headers: {}) = request(Net::HTTP::Get, path, headers:)
+    def delete(path, headers: {}) = request(Net::HTTP::Delete, path, headers:)
 
     def post_form(path, fields, headers: {})
-      request(Net::HTTP::Post, path, headers: {"Content-Type" => "application/x-www-form-urlencoded"}.merge(headers),
-              body: URI.encode_www_form(fields))
+      request(Net::HTTP::Post, path, headers: { "Content-Type" => "application/x-www-form-urlencoded" }.merge(headers),
+        body: URI.encode_www_form(fields))
     end
 
     def post_json(path, data, headers: {})
       body = data.is_a?(String) ? data : JSON.generate(data)
-      request(Net::HTTP::Post, path, headers: {"Content-Type" => "application/json", "Accept" => "application/json"}.merge(headers), body: body)
+      request(Net::HTTP::Post, path, headers: { "Content-Type" => "application/json", "Accept" => "application/json" }.merge(headers), body:)
     end
 
     # fields: {name => String | [filename, content_type, bytes]}
@@ -52,7 +59,7 @@ module Acceptance
         body << "\r\n".b
       end
       body << "--#{boundary}--\r\n".b
-      request(Net::HTTP::Post, path, headers: {"Content-Type" => "multipart/form-data; boundary=#{boundary}"}.merge(headers), body: body)
+      request(Net::HTTP::Post, path, headers: { "Content-Type" => "multipart/form-data; boundary=#{boundary}" }.merge(headers), body:)
     end
 
     # Follows one redirect chain with GETs (like a browser after a 302/303).
@@ -76,38 +83,44 @@ module Acceptance
         return [field, unescape(meta[/content=["']([^"']*)["']/i, 1].to_s)]
       end
       html.scan(/<input\b[^>]*>/im).each do |tag|
-        next unless tag =~ /type=["']hidden["']/i
+        next unless /type=["']hidden["']/i.match?(tag)
+
         name = tag[/name=["']([^"']+)["']/i, 1]
         value = tag[/value=["']([^"']*)["']/i, 1]
         next unless name && value
-        return [name, unescape(value)] if name =~ /csrf|authenticity|_token/i
+        return [name, unescape(value)] if /csrf|authenticity|_token/i.match?(name)
       end
       nil
     end
 
-    def self.unescape(s) = s.gsub("&amp;", "&").gsub("&#43;", "+").gsub("&#x2B;", "+").gsub("&#61;", "=").gsub("&#x3D;", "=").gsub("&quot;", '"').gsub("&#47;", "/").gsub("&#x2F;", "/")
+    def self.unescape(s)
+      s.gsub("&amp;", "&").gsub("&#43;", "+").gsub("&#x2B;", "+").gsub("&#61;", "=").gsub("&#x3D;", "=").gsub("&quot;", '"').gsub("&#47;", "/").gsub(
+        "&#x2F;", "/"
+      )
+    end
 
     # GETs a page and returns its CSRF [name, token].
     def token_from(path)
       page = get(path)
       raise "GET #{path} → #{page.status}" unless page.status == 200
+
       self.class.csrf(page.body) or raise "no CSRF token on #{path}"
     end
 
     # The header-style token for JSON writes, taken from any page with a form or meta tag.
     def csrf_header(path = "/workshops")
       _, token = token_from(path)
-      {"X-CSRF-Token" => token}
+      { "X-CSRF-Token" => token }
     end
 
     def sign_in(email, password = "password")
       name, token = token_from("/login")
-      post_form("/login", {name => token, "email" => email, "password" => password})
+      post_form("/login", { name => token, "email" => email, "password" => password })
     end
 
     def sign_out
       name, token = token_from("/workshops")
-      post_form("/logout", {name => token})
+      post_form("/logout", { name => token })
     end
 
     def request(klass, path, headers: {}, body: nil)
@@ -127,7 +140,13 @@ module Acceptance
     def store_cookie(line)
       pair, *attrs = line.split(";").map(&:strip)
       name, value = pair.split("=", 2)
-      expired = attrs.any? { |a| a =~ /\Amax-age=0\z/i || (a =~ /\Aexpires=(.*)\z/i && (Time.parse($1) rescue Time.now) < Time.now) }
+      expired = attrs.any? do |a|
+        a =~ /\Amax-age=0\z/i || (a =~ /\Aexpires=(.*)\z/i && begin
+          Time.parse(::Regexp.last_match(1))
+        rescue StandardError
+          Time.now
+        end < Time.now)
+      end
       if expired || value.to_s.empty?
         @cookies.delete(name)
       else

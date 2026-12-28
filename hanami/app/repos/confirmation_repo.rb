@@ -8,12 +8,10 @@ module Desk
       # Pending confirmations with the booking, its user and its workshop.
       def pending(limit: 20)
         confirmations.where(status: "pending").order(:id).limit(limit)
-          .combine(booking: [:user, :workshop]).to_a
+          .combine(booking: %i[user workshop]).to_a
       end
 
-      def sent(id, attempts:)
-        confirmations.by_pk(id).update(status: "sent", attempts:, sent_at: Time.now.utc, last_error: nil)
-      end
+      def sent(id, attempts:) = confirmations.by_pk(id).update(status: "sent", attempts:, sent_at: Time.now.utc, last_error: nil)
 
       def failed(id, attempts:, error:)
         status = attempts >= MAX_ATTEMPTS ? "failed" : "pending"

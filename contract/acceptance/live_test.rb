@@ -11,6 +11,7 @@ class LiveTest < AcceptanceTest
   def known_gap(test)
     reason = KNOWN_GAPS.dig(APP, test)
     return yield unless reason
+
     begin
       yield
       puts "\nnote: #{APP} #{test} passed although it is listed as a known gap (#{reason})"
@@ -20,18 +21,14 @@ class LiveTest < AcceptanceTest
   end
 
   def open_live(id, origin: nil)
-    status, live = Live.open(id, origin: origin)
+    status, live = Live.open(id, origin:)
     @opened << live if live
     [status, live]
   end
 
-  def setup
-    @opened = []
-  end
+  def setup = @opened = []
 
-  def teardown
-    @opened.each(&:close)
-  end
+  def teardown = @opened.each(&:close)
 
   def test_snapshot_on_open
     known_gap(:snapshot) do
@@ -40,7 +37,7 @@ class LiveTest < AcceptanceTest
       assert_equal 101, status, "upgrade on /workshops/#{id}/live"
       msg = live.next_seats(timeout: 3)
       assert msg, "a seat message right after opening"
-      assert_equal({"workshop_id" => id, "remaining" => 2}, msg.slice("workshop_id", "remaining"))
+      assert_equal({ "workshop_id" => id, "remaining" => 2 }, msg.slice("workshop_id", "remaining"))
     end
   end
 

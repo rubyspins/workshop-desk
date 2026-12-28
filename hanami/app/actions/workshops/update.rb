@@ -5,6 +5,7 @@ module Desk
     module Workshops
       class Update < Desk::Action
         include Deps["repos.workshop_repo", save: "workshops.save", form: "views.workshops.edit"]
+
         before :require_organizer!
 
         def handle(request, response)

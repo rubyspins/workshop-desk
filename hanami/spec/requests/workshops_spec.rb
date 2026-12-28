@@ -49,7 +49,7 @@ RSpec.describe "Workshops", type: :request do
   it "rejects a non-image poster" do
     sign_in organizer
     poster = Rack::Test::UploadedFile.new(StringIO.new("plain text"), "image/png", original_filename: "x.png")
-    post "/workshops", title: "Poster Test", starts_at: "2031-01-02T10:00", capacity: "5", poster: poster
+    post("/workshops", title: "Poster Test", starts_at: "2031-01-02T10:00", capacity: "5", poster:)
     expect(last_response.status).to eq(422)
     expect(last_response.body).to include("PNG or JPEG")
   end

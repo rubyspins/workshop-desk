@@ -1,7 +1,7 @@
 require_relative "helper"
 
 class ApiTest < AcceptanceTest
-  JSON_ACCEPT = {"Accept" => "application/json"}.freeze
+  JSON_ACCEPT = { "Accept" => "application/json" }.freeze
 
   def test_workshop_json_and_conditional_get
     r = client.get("/api/workshops/1", headers: JSON_ACCEPT)

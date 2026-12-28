@@ -7,12 +7,11 @@ module Desk
 
       # The signed-in user's bookings with their workshops, soonest first.
       def for_user(user_id)
-        bookings.where(user_id: user_id).combine(:workshop).to_a
+        bookings.where(user_id:).combine(:workshop).to_a
           .sort_by { |b| [b.workshop.starts_at, b.id] }
       end
 
       def delete(id) = bookings.by_pk(id).delete
-
 
       def booked?(workshop_id:, user_id:) = bookings.where(workshop_id:, user_id:).exist?
       def count_for(workshop_id) = bookings.where(workshop_id:).count

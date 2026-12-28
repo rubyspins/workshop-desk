@@ -14,7 +14,7 @@ FileUtils.mkdir_p(File.join(run, "db"))
 
 def sh!(env, dir, cmd, log: nil)
   puts "  $ (cd #{dir.sub(Targets::ROOT + "/", "")} && #{cmd})"
-  opts = {chdir: dir}
+  opts = { chdir: dir }
   opts[%i[out err]] = [log, "a"] if log
   system(env, cmd, **opts) or abort("failed: #{cmd}")
 end
@@ -43,7 +43,11 @@ names.each do |name|
   ok = false
   until ok || Time.now - started > 60
     sleep 0.25
-    ok = (Net::HTTP.get_response(URI("http://127.0.0.1:#{t.port}/up")).code == "200" rescue false)
+    ok = begin
+      Net::HTTP.get_response(URI("http://127.0.0.1:#{t.port}/up")).code == "200"
+    rescue StandardError
+      false
+    end
   end
   if ok
     printf("  up on http://127.0.0.1:%d in %.1fs\n", t.port, Time.now - started)

@@ -17,9 +17,7 @@ module Desk
   def self.iso(time) = time.utc.strftime("%Y-%m-%dT%H:%M:%SZ")
   def self.human(time) = time.utc.strftime("%Y-%m-%d %H:%M UTC")
 
-  def self.migrate(target = nil)
-    Sequel::Migrator.run(DB, File.expand_path("../migrate", __dir__), target: target)
-  end
+  def self.migrate(target = nil) = Sequel::Migrator.run(DB, File.expand_path("../migrate", __dir__), target:)
 
   def self.schema_current? = Sequel::Migrator.is_current?(DB, File.expand_path("../migrate", __dir__))
 
@@ -33,7 +31,7 @@ module Desk
 end
 
 module Users
-  def self.find(id) = DB[:users].first(id: id)
+  def self.find(id) = DB[:users].first(id:)
 
   def self.authenticate(email, password)
     user = DB[:users].first(email: email.to_s.strip.downcase)
@@ -45,7 +43,7 @@ module Workshops
   PER_PAGE = 10
   MAX_POSTER = 2 * 1024 * 1024
 
-  def self.find(id) = DB[:workshops].first(id: id)
+  def self.find(id) = DB[:workshops].first(id:)
   def self.booked(id) = DB[:bookings].where(workshop_id: id).count
   def self.remaining(workshop) = workshop[:capacity] - booked(workshop[:id])
   def self.bookable?(w) = w[:canceled_at].nil? && w[:starts_at] > Desk.now
@@ -81,12 +79,13 @@ module Workshops
         errors << "Poster must be a PNG or JPEG image" unless ext
       end
     end
-    [{title: title, starts_at: starts, capacity: capacity, ext: ext}, errors]
+    [{ title:, starts_at: starts, capacity:, ext: }, errors]
   end
 
   def self.poster_extension(head)
     return "png" if head.b.start_with?("\x89PNG\r\n\x1A\n".b)
     return "jpg" if head.b.start_with?("\xFF\xD8\xFF".b)
+
     nil
   end
 
@@ -102,19 +101,19 @@ module Workshops
   def self.create(attrs, poster)
     now = Desk.now
     DB[:workshops].insert(title: attrs[:title], starts_at: attrs[:starts_at], capacity: attrs[:capacity],
-                          poster: attrs[:ext] && save_poster(poster, attrs[:ext]), created_at: now, updated_at: now)
+      poster: attrs[:ext] && save_poster(poster, attrs[:ext]), created_at: now, updated_at: now)
   end
 
   def self.update(id, attrs, poster)
-    values = {title: attrs[:title], starts_at: attrs[:starts_at], capacity: attrs[:capacity], updated_at: Desk.now}
+    values = { title: attrs[:title], starts_at: attrs[:starts_at], capacity: attrs[:capacity], updated_at: Desk.now }
     values[:poster] = save_poster(poster, attrs[:ext]) if attrs[:ext]
-    DB[:workshops].where(id: id).update(values)
+    DB[:workshops].where(id:).update(values)
   end
 
-  def self.cancel(id) = DB[:workshops].where(id: id).update(canceled_at: Desk.now, updated_at: Desk.now)
+  def self.cancel(id) = DB[:workshops].where(id:).update(canceled_at: Desk.now, updated_at: Desk.now)
 
   def self.api_json(w)
-    {id: w[:id], title: w[:title], starts_at: Desk.iso(w[:starts_at]), capacity: w[:capacity], remaining: remaining(w), room: w[:room]}
+    { id: w[:id], title: w[:title], starts_at: Desk.iso(w[:starts_at]), capacity: w[:capacity], remaining: remaining(w), room: w[:room] }
   end
 end
 
@@ -136,7 +135,7 @@ module Bookings
     "not_found" => "This workshop was not found."
   }.freeze
 
-  def self.find(id) = DB[:bookings].first(id: id)
+  def self.find(id) = DB[:bookings].first(id:)
 
   # BEGIN IMMEDIATE takes SQLite's write lock before the capacity check, so two processes
   # cannot both see the last seat free. The unique index backs the duplicate check, and
@@ -145,10 +144,11 @@ module Bookings
     DB.transaction(mode: :immediate) do
       workshop = Workshops.find(workshop_id) or raise Refused.new("not_found", 404)
       raise Refused.new("not_bookable", 422) unless Workshops.bookable?(workshop)
-      raise Refused.new("already_booked", 409) if DB[:bookings].where(workshop_id: workshop_id, user_id: user_id).any?
+      raise Refused.new("already_booked", 409) if DB[:bookings].where(workshop_id:, user_id:).any?
       raise Refused.new("sold_out", 409) if Workshops.booked(workshop_id) >= workshop[:capacity]
+
       now = Desk.now
-      id = DB[:bookings].insert(workshop_id: workshop_id, user_id: user_id, created_at: now)
+      id = DB[:bookings].insert(workshop_id:, user_id:, created_at: now)
       DB[:confirmations].insert(booking_id: id, status: "pending", attempts: 0, created_at: now)
       id
     end
@@ -156,10 +156,10 @@ module Bookings
     raise Refused.new("already_booked", 409)
   end
 
-  def self.cancel(id) = DB[:bookings].where(id: id).delete
+  def self.cancel(id) = DB[:bookings].where(id:).delete
 
   def self.for_user(user_id)
-    DB[:bookings].join(:workshops, id: :workshop_id).where(user_id: user_id)
+    DB[:bookings].join(:workshops, id: :workshop_id).where(user_id:)
       .select(Sequel[:bookings][:id], :workshop_id, :title, :starts_at, :canceled_at)
       .order(:starts_at, Sequel[:bookings][:id]).all
   end
@@ -183,12 +183,13 @@ module Confirmations
       attempts = row[:attempts] + 1
       begin
         raise IOError, "simulated transient mail failure" if ENV["WORKSHOP_FAIL_MAIL_ONCE"] == "1" && row[:attempts].zero?
+
         write_mail(row)
-        DB[:confirmations].where(id: row[:id]).update(status: "sent", attempts: attempts, sent_at: Desk.now, last_error: nil)
+        DB[:confirmations].where(id: row[:id]).update(status: "sent", attempts:, sent_at: Desk.now, last_error: nil)
         puts "worker: sent confirmation #{row[:id]} for booking #{row[:booking_id]}"
       rescue StandardError => e
         status = attempts >= MAX_ATTEMPTS ? "failed" : "pending"
-        DB[:confirmations].where(id: row[:id]).update(status: status, attempts: attempts, last_error: e.message)
+        DB[:confirmations].where(id: row[:id]).update(status:, attempts:, last_error: e.message)
         puts "worker: confirmation #{row[:id]} attempt #{attempts} failed (#{e.message}); #{status}"
       end
     end
@@ -207,7 +208,7 @@ module Confirmations
     h = ->(s) { ERB::Util.html_escape(s.to_s) }
     text = "Hello #{row[:name]},\n\nYou have a seat at #{row[:title]} on #{Desk.human(row[:starts_at])}.\n" \
            "Booking #{row[:booking_id]}. Cancel any time from My Bookings.\n"
-    html = "<p>Hello #{h.(row[:name])},</p><p>You have a seat at <strong>#{h.(row[:title])}</strong> " \
+    html = "<p>Hello #{h.call(row[:name])},</p><p>You have a seat at <strong>#{h.call(row[:title])}</strong> " \
            "on #{Desk.human(row[:starts_at])}.</p><p>Booking #{row[:booking_id]}.</p>"
     <<~MAIL.gsub("\n", "\r\n")
       From: Workshop Desk <desk@example.test>
@@ -247,7 +248,7 @@ module Seed
       data["users"].each { |u| DB[:users].insert(id: u["id"], email: u["email"], name: u["name"], role: u["role"], password_digest: digest) }
       data["workshops"].each do |w|
         DB[:workshops].insert(id: w["id"], title: w["title"], starts_at: offset_time(w["starts_at"]), capacity: w["capacity"],
-                              created_at: now, updated_at: now)
+          created_at: now, updated_at: now)
       end
       data["bookings"].each do |b|
         DB[:bookings].insert(id: b["id"], workshop_id: b["workshop_id"], user_id: b["user_id"], created_at: now)

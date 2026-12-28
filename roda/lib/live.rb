@@ -13,6 +13,7 @@ module LiveSeats
   # A browser always sends Origin; a non-browser client may not.
   def self.allowed_origin?(origin, host)
     return true if origin.nil? || origin.empty?
+
     URI(origin).host == host
   rescue URI::InvalidURIError
     false
@@ -27,6 +28,7 @@ module LiveSeats
       workshop = Workshops.find(id)
       count = workshop ? Workshops.remaining(workshop) : 0
       next if count == last
+
       last = count
       ws.send(JSON.generate(workshop_id: id, remaining: count))
     end

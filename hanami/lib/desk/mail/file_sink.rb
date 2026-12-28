@@ -10,9 +10,7 @@ module Desk
     # named after the X-Booking-Id header and renamed into place, so a retried delivery replaces
     # the same file: at-least-once delivery into an idempotent sink.
     class FileSink
-      def initialize(dir:)
-        @dir = dir
-      end
+      def initialize(dir:) = @dir = dir
 
       def call(message)
         FileUtils.mkdir_p(@dir)
@@ -20,9 +18,9 @@ module Desk
         path = File.join(@dir, "booking-#{id}.eml")
         File.write("#{path}.tmp", to_mail(message).to_s)
         File.rename("#{path}.tmp", path)
-        Hanami::Mailer::Delivery::Result.new(message: message, response: path)
-      rescue => error
-        Hanami::Mailer::Delivery::Result.new(message: message, success: false, error: error)
+        Hanami::Mailer::Delivery::Result.new(message:, response: path)
+      rescue StandardError => e
+        Hanami::Mailer::Delivery::Result.new(message:, success: false, error: e)
       end
 
       private
@@ -34,9 +32,16 @@ module Desk
         mail.subject = message.subject
         mail.charset = message.charset
         message.headers.each { |key, value| mail[key] = value }
-        text, html = message.text_body, message.html_body
-        mail.text_part = ::Mail::Part.new { content_type "text/plain; charset=UTF-8"; body text }
-        mail.html_part = ::Mail::Part.new { content_type "text/html; charset=UTF-8"; body html }
+        text = message.text_body
+        html = message.html_body
+        mail.text_part = ::Mail::Part.new do
+          content_type "text/plain; charset=UTF-8"
+          body text
+        end
+        mail.html_part = ::Mail::Part.new do
+          content_type "text/html; charset=UTF-8"
+          body html
+        end
         mail
       end
     end

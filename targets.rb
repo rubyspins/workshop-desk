@@ -14,7 +14,7 @@ Targets.define "road-native", dir: "road",
   reset: "build/desk reset",
   web: "build/desk serve",
   worker: "build/desk worker",
-  env: {"SPINEL_ROOT" => SPINEL_ROOT, "WORKERS" => "2", "BIND" => "127.0.0.1"}
+  env: { "SPINEL_ROOT" => SPINEL_ROOT, "WORKERS" => "2", "BIND" => "127.0.0.1" }
 
 Targets.define "roda", dir: "roda",
   setup: "bundle install",
@@ -29,7 +29,7 @@ Targets.define "rails", dir: "rails",
   reset: "bin/rails db:drop db:prepare",
   web: "bin/rails server -b 127.0.0.1 -p $PORT",
   worker: "bin/jobs",
-  env: {"LOGIN_RATE_LIMIT" => "10000", "RAILS_LOG_TO_STDOUT" => "1"}
+  env: { "LOGIN_RATE_LIMIT" => "10000", "RAILS_LOG_TO_STDOUT" => "1" }
 
 Targets.define "sinatra", dir: "sinatra",
   setup: "bundle install",
@@ -46,7 +46,7 @@ Targets.define "hanami", dir: "hanami",
   reset: "#{HANAMI_ENV_PREFIX} bundle exec hanami db drop && #{HANAMI_ENV_PREFIX} bundle exec hanami db prepare",
   web: "#{HANAMI_ENV_PREFIX} bundle exec hanami server --no-code-reloading --host 127.0.0.1 --port $PORT",
   worker: "#{HANAMI_ENV_PREFIX} bundle exec rake worker",
-  env: {"HANAMI_WEB_CONCURRENCY" => "2", "HANAMI_MAX_THREADS" => "1"}
+  env: { "HANAMI_WEB_CONCURRENCY" => "2", "HANAMI_MAX_THREADS" => "1" }
 
 Targets.define "axum", dir: "axum",
   setup: "cargo build --release",
@@ -54,7 +54,7 @@ Targets.define "axum", dir: "axum",
   reset: "target/release/desk reset",
   web: "target/release/desk serve",
   worker: "target/release/desk worker",
-  env: {"BIND" => "127.0.0.1"}
+  env: { "BIND" => "127.0.0.1" }
 
 # Loco reads its environment from `-e`, the contract's variables through config/<env>.yaml
 # (get_env). Views are read from assets/views at runtime, so commands run in loco/.
@@ -65,4 +65,4 @@ Targets.define "loco", dir: "loco",
   reset: "rm -f \"$DATABASE_PATH\" \"$DATABASE_PATH\"-* && #{LOCO} db migrate -e $APP_ENV && #{LOCO} task reset -e $APP_ENV",
   web: "#{LOCO} start -e $APP_ENV",
   worker: "#{LOCO} start --worker -e $APP_ENV",
-  env: {"BINDING" => "127.0.0.1", "LOG_LEVEL" => "info", "SEED_PATH" => "../contract/seed.json"}
+  env: { "BINDING" => "127.0.0.1", "LOG_LEVEL" => "info", "SEED_PATH" => "../contract/seed.json" }

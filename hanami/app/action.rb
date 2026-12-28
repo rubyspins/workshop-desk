@@ -12,11 +12,14 @@ module Desk
 
     config.formats.accept :html
 
-    NotFound = Class.new(StandardError)
-    Forbidden = Class.new(StandardError)
+    class NotFound < StandardError
+    end
+
+    class Forbidden < StandardError
+    end
 
     handle_exception NotFound => :handle_not_found,
-                     Forbidden => :handle_forbidden
+      Forbidden => :handle_forbidden
 
     private
 

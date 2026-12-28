@@ -20,7 +20,7 @@ module Desk
       # Adds a `booked` column: the number of bookings, counted in the same query.
       def with_booked
         booked = bookings.dataset.unordered.where(workshop_id: Sequel[:workshops][:id]).select { count.function.* }
-        select_append { integer::coalesce(booked, 0).as(:booked) }
+        select_append { integer.coalesce(booked, 0).as(:booked) }
       end
     end
   end

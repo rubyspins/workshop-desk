@@ -19,6 +19,7 @@ module Desk
       # A browser always sends Origin; a non-browser client may not.
       def self.allowed_origin?(origin, host)
         return true if origin.nil? || origin.empty?
+
         URI(origin).host == host
       rescue URI::InvalidURIError
         false
@@ -27,9 +28,11 @@ module Desk
       def call(env)
         request = Rack::Request.new(env)
         return text(403, "Cross-origin WebSocket refused") unless self.class.allowed_origin?(env["HTTP_ORIGIN"], request.host)
+
         id = env.dig("router.params", :id).to_i
         return text(404, "Not Found") unless repo.find(id)
         return text(400, "WebSocket upgrade required") unless Faye::WebSocket.websocket?(env)
+
         open(env, id)
       end
 
@@ -37,7 +40,7 @@ module Desk
 
       def repo = Hanami.app["repos.workshop_repo"]
 
-      def text(status, body) = [status, {"content-type" => "text/plain"}, [body]]
+      def text(status, body) = [status, { "content-type" => "text/plain" }, [body]]
 
       def open(env, id)
         ws = Faye::WebSocket.new(env, nil, ping: 25)
@@ -46,6 +49,7 @@ module Desk
         push = lambda do
           count = repo.find(id)&.remaining || 0
           next if count == last
+
           last = count
           ws.send(JSON.generate(workshop_id: id, remaining: count))
         end

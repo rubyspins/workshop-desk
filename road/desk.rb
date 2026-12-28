@@ -46,6 +46,7 @@ module Desk
 
   def self.schema_version
     return 0 unless db.table_exists?("schema_info")
+
     db.single_value("SELECT version FROM schema_info", []) || 0
   end
 
@@ -63,6 +64,7 @@ module Desk
   def self.parse_form_time(text)
     m = text.to_s.strip.match(/\A(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d))?Z?\z/)
     return nil if m.nil?
+
     Time.utc(m[1].to_i, m[2].to_i, m[3].to_i, m[4].to_i, m[5].to_i, (m[6] || "0").to_i)
   rescue ArgumentError
     nil
@@ -80,6 +82,7 @@ module Desk
     current = dir.start_with?("/") ? "" : "."
     parts.each do |part|
       next if part.empty?
+
       current = current + "/" + part
       Dir.mkdir(current) unless Dir.exist?(current)
     end
@@ -94,6 +97,7 @@ module Passwords
 
   def self.verify(password, stored)
     return Road::Password.verify(password, stored) if Road::Password.parse(stored)
+
     legacy_verify(password, stored.to_s)
   end
 
@@ -108,22 +112,23 @@ module Passwords
     return false unless parts.length == 4 && parts[0] == "pbkdf2-sha256" && parts[1] == LEGACY_ITERATIONS.to_s
     return false unless parts[2].match?(/\A\h{32}\z/) && parts[3].match?(/\A\h{64}\z/)
     return false if password.empty? || password.bytesize > Road::Password::MAX_PASSWORD_BYTES
+
     key = OpenSSL::KDF.pbkdf2_hmac(password, salt: parts[2], iterations: LEGACY_ITERATIONS, length: 32, hash: "SHA256")
     Road.secure_compare(key.unpack1("H*"), parts[3])
   end
 end
 
 module Users
-  def self.find(id) = Desk.db[:users].where(id: id).first
+  def self.find(id) = Desk.db[:users].where(id:).first
 
   def self.authenticate(email, password)
     user = Desk.db[:users].where(email: email.to_s.strip.downcase).first
     return nil if user.nil?
+
     stored = user["password_digest"].to_s
     return nil unless Passwords.verify(password.to_s, stored)
-    if Passwords.upgrade?(stored)
-      Desk.db[:users].where(id: user["id"]).update(password_digest: Passwords.digest(password.to_s))
-    end
+
+    Desk.db[:users].where(id: user["id"]).update(password_digest: Passwords.digest(password.to_s)) if Passwords.upgrade?(stored)
     user
   end
 end
@@ -196,13 +201,11 @@ module Workshops
   MAX_FORM = 3 * 1024 * 1024 # the workshop forms' body: a poster plus fields (max_body:)
 
   # db is Desk.db unless a caller reads through its own connection (LiveSeats does).
-  def self.find(id, db = Desk.db) = db[:workshops].where(id: id).first
+  def self.find(id, db = Desk.db) = db[:workshops].where(id:).first
   def self.booked(id, db = Desk.db) = db[:bookings].where(workshop_id: id).count
   def self.remaining(workshop, db = Desk.db) = workshop["capacity"] - booked(workshop["id"], db)
 
-  def self.bookable?(workshop)
-    workshop["canceled_at"].nil? && Spinoff.time(workshop["starts_at"]) > Desk.now
-  end
+  def self.bookable?(workshop) = workshop["canceled_at"].nil? && Spinoff.time(workshop["starts_at"]) > Desk.now
 
   # One page of workshops, each with "remaining", newest start last.
   def self.page(q, page)
@@ -239,7 +242,7 @@ module Workshops
         errors << "Poster must be a PNG or JPEG image" if ext.nil?
       end
     end
-    attrs = {"title" => title, "starts_at" => starts ? Desk.stamp(starts) : "", "capacity" => capacity, "ext" => ext}
+    attrs = { "title" => title, "starts_at" => starts ? Desk.stamp(starts) : "", "capacity" => capacity, "ext" => ext }
     [attrs, errors]
   end
 
@@ -247,6 +250,7 @@ module Workshops
     head = bytes.b
     return "png" if head.start_with?("\x89PNG\r\n\x1A\n".b)
     return "jpg" if head.start_with?("\xFF\xD8\xFF".b)
+
     nil
   end
 
@@ -263,20 +267,20 @@ module Workshops
     name = attrs["ext"] ? save_poster(poster, attrs["ext"]) : nil
     now = Desk.stamp
     Desk.db[:workshops].insert(title: attrs["title"], starts_at: attrs["starts_at"], capacity: attrs["capacity"],
-                               poster: name, created_at: now, updated_at: now)
+      poster: name, created_at: now, updated_at: now)
   end
 
   def self.update(id, attrs, poster)
-    values = {title: attrs["title"], starts_at: attrs["starts_at"], capacity: attrs["capacity"], updated_at: Desk.stamp}
+    values = { title: attrs["title"], starts_at: attrs["starts_at"], capacity: attrs["capacity"], updated_at: Desk.stamp }
     values[:poster] = save_poster(poster, attrs["ext"]) if attrs["ext"]
-    Desk.db[:workshops].where(id: id).update(values)
+    Desk.db[:workshops].where(id:).update(values)
   end
 
-  def self.cancel(id) = Desk.db[:workshops].where(id: id).update(canceled_at: Desk.stamp, updated_at: Desk.stamp)
+  def self.cancel(id) = Desk.db[:workshops].where(id:).update(canceled_at: Desk.stamp, updated_at: Desk.stamp)
 
   def self.api_json(workshop)
-    {"id" => workshop["id"], "title" => workshop["title"], "starts_at" => Desk.iso(workshop["starts_at"]),
-     "capacity" => workshop["capacity"], "remaining" => remaining(workshop), "room" => workshop["room"]}
+    { "id" => workshop["id"], "title" => workshop["title"], "starts_at" => Desk.iso(workshop["starts_at"]),
+     "capacity" => workshop["capacity"], "remaining" => remaining(workshop), "room" => workshop["room"] }
   end
 end
 
@@ -292,7 +296,7 @@ module Bookings
     end
   end
 
-  def self.find(id) = Desk.db[:bookings].where(id: id).first
+  def self.find(id) = Desk.db[:bookings].where(id:).first
 
   # Books a seat in one immediate transaction: the capacity check and the insert cannot
   # interleave with another process's, and the unique index backs the duplicate check.
@@ -302,10 +306,11 @@ module Bookings
       workshop = Workshops.find(workshop_id)
       raise Refused.new("not_found", 404) if workshop.nil?
       raise Refused.new("not_bookable", 422) unless Workshops.bookable?(workshop)
-      raise Refused.new("already_booked", 409) if Desk.db[:bookings].where(workshop_id: workshop_id, user_id: user_id).any?
+      raise Refused.new("already_booked", 409) if Desk.db[:bookings].where(workshop_id:, user_id:).any?
       raise Refused.new("sold_out", 409) if Workshops.booked(workshop_id) >= workshop["capacity"]
+
       now = Desk.stamp
-      id = Desk.db[:bookings].insert(workshop_id: workshop_id, user_id: user_id, created_at: now)
+      id = Desk.db[:bookings].insert(workshop_id:, user_id:, created_at: now)
       Desk.db[:confirmations].insert(booking_id: id, status: "pending", attempts: 0, created_at: now)
       id
     end
@@ -313,7 +318,7 @@ module Bookings
     raise Refused.new("already_booked", 409)
   end
 
-  def self.cancel(id) = Desk.db[:bookings].where(id: id).delete
+  def self.cancel(id) = Desk.db[:bookings].where(id:).delete
 
   def self.for_user(user_id)
     Desk.db.fetch_all("SELECT b.id, b.workshop_id, w.title, w.starts_at, w.canceled_at FROM bookings b " \
@@ -348,15 +353,14 @@ module Confirmations
     rows.each do |row|
       attempts = row["attempts"] + 1
       begin
-        if ENV["WORKSHOP_FAIL_MAIL_ONCE"] == "1" && row["attempts"] == 0
-          raise IOError, "simulated transient mail failure"
-        end
+        raise IOError, "simulated transient mail failure" if ENV["WORKSHOP_FAIL_MAIL_ONCE"] == "1" && row["attempts"] == 0
+
         write_mail(row)
-        Desk.db[:confirmations].where(id: row["id"]).update(status: "sent", attempts: attempts, sent_at: Desk.stamp, last_error: nil)
+        Desk.db[:confirmations].where(id: row["id"]).update(status: "sent", attempts:, sent_at: Desk.stamp, last_error: nil)
         puts "worker: sent confirmation #{row["id"]} for booking #{row["booking_id"]}"
       rescue StandardError => e
         status = attempts >= MAX_ATTEMPTS ? "failed" : "pending"
-        Desk.db[:confirmations].where(id: row["id"]).update(status: status, attempts: attempts, last_error: e.message)
+        Desk.db[:confirmations].where(id: row["id"]).update(status:, attempts:, last_error: e.message)
         puts "worker: confirmation #{row["id"]} attempt #{attempts} failed (#{e.message}); #{status}"
       end
     end
@@ -408,6 +412,7 @@ module Seed
   def self.offset_time(spec)
     m = spec.match(/\A([+-])(\d+)d\z/)
     raise ArgumentError, "bad seed offset #{spec}" if m.nil?
+
     today = Desk.now
     base = Time.utc(today.year, today.month, today.day, 10, 0, 0)
     days = m[2].to_i * 86_400
@@ -425,7 +430,7 @@ module Seed
       end
       data["workshops"].each do |w|
         db[:workshops].insert(id: w["id"], title: w["title"], starts_at: Desk.stamp(offset_time(w["starts_at"])),
-                              capacity: w["capacity"], created_at: now, updated_at: now)
+          capacity: w["capacity"], created_at: now, updated_at: now)
       end
       data["bookings"].each do |b|
         db[:bookings].insert(id: b["id"], workshop_id: b["workshop_id"], user_id: b["user_id"], created_at: now)

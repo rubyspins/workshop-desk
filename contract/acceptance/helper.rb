@@ -45,7 +45,7 @@ module Acceptance
     # Creates a workshop as the organizer and returns its id.
     def create_workshop(title: unique, capacity: 1, starts_at: future, poster: nil)
       name, token = organizer.token_from("/workshops/new")
-      fields = {name => token, "title" => title, "starts_at" => starts_at, "capacity" => capacity.to_s}
+      fields = { name => token, "title" => title, "starts_at" => starts_at, "capacity" => capacity.to_s }
       fields["poster"] = poster if poster
       r = poster ? organizer.post_multipart("/workshops", fields) : organizer.post_form("/workshops", fields)
       assert_includes [302, 303], r.status, "create workshop → #{r.status}: #{r.body[0, 500]}"
@@ -57,24 +57,18 @@ module Acceptance
     # Books through the HTML form; returns the response.
     def book_html(c, id)
       name, token = c.token_from("/workshops/#{id}")
-      c.post_form("/workshops/#{id}/bookings", {name => token})
+      c.post_form("/workshops/#{id}/bookings", { name => token })
     end
 
-    def book_api(c, id)
-      c.post_json("/api/workshops/#{id}/bookings", "", headers: c.csrf_header)
-    end
+    def book_api(c, id) = c.post_json("/api/workshops/#{id}/bookings", "", headers: c.csrf_header)
 
-    def api_workshop(id) = client.get("/api/workshops/#{id}", headers: {"Accept" => "application/json"})
+    def api_workshop(id) = client.get("/api/workshops/#{id}", headers: { "Accept" => "application/json" })
 
     def remaining(id) = api_workshop(id).json["remaining"]
 
-    def booking_ids_on_page(c)
-      c.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.map(&:to_i)
-    end
+    def booking_ids_on_page(c) = c.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.map(&:to_i)
 
-    def mails_for(booking_id)
-      Dir[File.join(MAIL_DIR, "*.eml")].select { |f| File.read(f, encoding: "UTF-8") =~ /^X-Booking-Id: #{booking_id}\r?$/ }
-    end
+    def mails_for(booking_id) = Dir[File.join(MAIL_DIR, "*.eml")].select { |f| File.read(f, encoding: "UTF-8") =~ /^X-Booking-Id: #{booking_id}\r?$/ }
 
     def wait_until(seconds = 20, step = 0.2)
       deadline = Time.now + seconds
@@ -82,6 +76,7 @@ module Acceptance
         result = yield
         return result if result
         return nil if Time.now > deadline
+
         sleep step
       end
     end

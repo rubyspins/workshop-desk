@@ -5,6 +5,7 @@ module Desk
     module Workshops
       class Cancel < Desk::Action
         include Deps["repos.workshop_repo"]
+
         before :require_organizer!
 
         def handle(request, response)

@@ -21,7 +21,7 @@ $failures = 0
 def check(label, actual, expected)
   ok = actual == expected
   $failures += 1 unless ok
-  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual.inspect}#{ok ? "" : " (expected #{expected.inspect})"}"
+  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual.inspect}#{" (expected #{expected.inspect})" unless ok}"
 end
 
 path = ENV.fetch("DESK_SOCKET_TEST_DB", "build/socket-test.sqlite3")
@@ -33,7 +33,7 @@ DeskApp::SESSIONS.install
 Seed.load(ENV.fetch("SEED_PATH", "../contract/seed.json"))
 WORKSHOP = 1 # capacity 1, nothing booked: remaining 1
 
-server = Puma::Server.new(DeskApp, nil, {min_threads: 1, max_threads: 1})
+server = Puma::Server.new(DeskApp, nil, { min_threads: 1, max_threads: 1 })
 port = server.add_tcp_listener("127.0.0.1", 0).addr[1]
 server.run
 base = "http://127.0.0.1:#{port}"
@@ -41,6 +41,7 @@ base = "http://127.0.0.1:#{port}"
 def open_live(base)
   hs = Acceptance::WS.open(base, "/workshops/#{WORKSHOP}/live")
   raise "upgrade refused: #{hs.status}" unless hs.ws
+
   hs.ws
 end
 
@@ -130,7 +131,7 @@ writer.close
 child = reader.read
 Process.wait(pid)
 check "a forked child reads on a connection of its own",
-      child, [LiveSeats.message(WORKSHOP), LiveReader.opened + 1].inspect
+  child, [LiveSeats.message(WORKSHOP), LiveReader.opened + 1].inspect
 
 [a, c].each(&:close)
 server.stop(true)

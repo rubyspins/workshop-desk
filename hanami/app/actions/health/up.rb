@@ -8,9 +8,7 @@ module Desk
         config.formats.accepted = [:json]
         config.formats.default = :json
 
-        def handle(_request, response)
-          response.body = JSON.generate(status: "ok")
-        end
+        def handle(_request, response) = response.body = JSON.generate(status: "ok")
       end
     end
   end

@@ -91,6 +91,7 @@ class Workshop < Sequel::Model
   def validate_upload
     file = upload[:tempfile]
     return errors.add(:poster, "must be 2 MiB or smaller") if file.size > MAX_POSTER
+
     head = File.binread(file.path, 8).to_s.b
     @upload_ext = if head.start_with?("\x89PNG\r\n\x1A\n".b) then "png"
                   elsif head.start_with?("\xFF\xD8\xFF".b) then "jpg"
@@ -128,6 +129,7 @@ class Booking < Sequel::Model
       raise Refused.new("not_bookable", 422) unless workshop.bookable?
       raise Refused.new("already_booked", 409) if where(workshop_id: workshop.id, user_id: user.id).any?
       raise Refused.new("sold_out", 409) if workshop.bookings_dataset.count >= workshop.capacity
+
       booking = create(workshop_id: workshop.id, user_id: user.id)
       Confirmation.create(booking_id: booking.id)
       booking

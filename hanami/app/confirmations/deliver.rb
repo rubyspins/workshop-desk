@@ -8,7 +8,8 @@ module Desk
     class Deliver < Desk::Operation
       include Deps["repos.confirmation_repo", "mailers.booking_confirmed", "settings", "logger"]
 
-      TransientFailure = Class.new(StandardError)
+      class TransientFailure < StandardError
+      end
 
       def call
         rows = confirmation_repo.pending
@@ -20,9 +21,7 @@ module Desk
 
       def deliver(confirmation)
         attempts = confirmation.attempts + 1
-        if settings.workshop_fail_mail_once && confirmation.attempts.zero?
-          raise TransientFailure, "simulated transient mail failure"
-        end
+        raise TransientFailure, "simulated transient mail failure" if settings.workshop_fail_mail_once && confirmation.attempts.zero?
 
         booking = confirmation.booking
         result = booking_confirmed.deliver(booking:, user: booking.user, workshop: booking.workshop)
@@ -30,9 +29,9 @@ module Desk
 
         confirmation_repo.sent(confirmation.id, attempts:)
         logger.info("worker: sent confirmation #{confirmation.id}")
-      rescue => error
-        status = confirmation_repo.failed(confirmation.id, attempts:, error: error.message)
-        logger.warn("worker: confirmation #{confirmation.id} attempt #{attempts} failed (#{error.message}); #{status}")
+      rescue StandardError => e
+        status = confirmation_repo.failed(confirmation.id, attempts:, error: e.message)
+        logger.warn("worker: confirmation #{confirmation.id} attempt #{attempts} failed (#{e.message}); #{status}")
       end
     end
   end

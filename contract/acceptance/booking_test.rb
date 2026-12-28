@@ -44,12 +44,12 @@ class BookingTest < AcceptanceTest
     created = book_api(mei, id)
     booking = created.json["id"]
     name, token = ken.token_from("/workshops")
-    assert_equal 403, ken.post_form("/bookings/#{booking}/cancel", {name => token}).status
+    assert_equal 403, ken.post_form("/bookings/#{booking}/cancel", { name => token }).status
     assert_equal 403, ken.delete("/api/bookings/#{booking}", headers: ken.csrf_header).status
     assert_equal 0, remaining(id)
     assert_includes booking_ids_on_page(mei), booking
     name, token = mei.token_from("/bookings")
-    r = mei.post_form("/bookings/#{booking}/cancel", {name => token})
+    r = mei.post_form("/bookings/#{booking}/cancel", { name => token })
     assert_includes [302, 303], r.status
     assert_equal 1, remaining(id)
     refute_includes booking_ids_on_page(mei), booking

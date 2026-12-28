@@ -14,7 +14,7 @@ $failures = 0
 def check(label, actual, expected)
   ok = actual == expected
   $failures += 1 unless ok
-  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{ok ? "" : " (expected #{expected})"}"
+  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual}#{" (expected #{expected})" unless ok}"
 end
 
 # The app is loaded already: DeskApp::SESSIONS resolves its path on first use (Road #7).
@@ -35,7 +35,8 @@ check "sessions use the test database", DeskApp::SESSIONS.path, path
 check "seeded digests are Road::Password's", Users.find(2)["password_digest"].start_with?("$pbkdf2-sha256$i=600000$"), true
 # An account from before Road::Password: Desk's own format for "password".
 legacy = "pbkdf2-sha256$120000$00112233445566778899aabbccddeeff$" \
-         "#{OpenSSL::KDF.pbkdf2_hmac("password", salt: "00112233445566778899aabbccddeeff", iterations: 120_000, length: 32, hash: "SHA256").unpack1("H*")}"
+         "#{OpenSSL::KDF.pbkdf2_hmac("password", salt: "00112233445566778899aabbccddeeff", iterations: 120_000, length: 32,
+           hash: "SHA256").unpack1("H*")}"
 Desk.db[:users].where(id: 3).update(password_digest: legacy)
 check "a legacy digest refuses a wrong password", Users.authenticate(Users.find(3)["email"], "nope"), nil
 check "and stays as it was", Users.find(3)["password_digest"], legacy
@@ -45,13 +46,13 @@ check "which signs in next time", Users.authenticate(Users.find(3)["email"], "pa
 check "png magic", Workshops.poster_extension("\x89PNG\r\n\x1A\nrest".b), "png"
 check "jpeg magic", Workshops.poster_extension("\xFF\xD8\xFF\xE0".b), "jpg"
 check "text is not an image", Workshops.poster_extension("hello"), nil
-_, errors = Workshops.validate({"title" => "", "starts_at" => "soon", "capacity" => "0"}, nil, 0)
+_, errors = Workshops.validate({ "title" => "", "starts_at" => "soon", "capacity" => "0" }, nil, 0)
 check "three validation errors", errors.length, 3
-_, errors = Workshops.validate({"title" => "ok", "starts_at" => "2030-01-01T10:00", "capacity" => "2"}, nil, 3)
+_, errors = Workshops.validate({ "title" => "ok", "starts_at" => "2030-01-01T10:00", "capacity" => "2" }, nil, 3)
 check "capacity below booked", errors, ["Capacity cannot be below the 3 seats already booked"]
-attrs, errors = Workshops.validate({"title" => " Kifu ", "starts_at" => "2030-01-01T10:00", "capacity" => "2"}, nil, 0)
+attrs, errors = Workshops.validate({ "title" => " Kifu ", "starts_at" => "2030-01-01T10:00", "capacity" => "2" }, nil, 0)
 check "valid attributes", [attrs["title"], attrs["starts_at"], attrs["capacity"], errors.length],
-      ["Kifu", "2030-01-01 10:00:00.000000", 2, 0]
+  ["Kifu", "2030-01-01 10:00:00.000000", 2, 0]
 
 def refusal(workshop_id, user_id)
   Bookings.book(workshop_id, user_id)
@@ -109,9 +110,7 @@ check "a closed reader reopens", [LiveSeats.message(1), LiveReader.opened], ["{\
 client = Road::Testing::Client.new(DeskApp)
 
 # What a browser sends back: every cookie the response set and did not delete.
-def cookie_of(response)
-  response.header_values("set-cookie").reject { |c| c.include?("Max-Age=0") }.map { |c| c.split(";").first }.join("; ")
-end
+def cookie_of(response) = response.header_values("set-cookie").reject { |c| c.include?("Max-Age=0") }.map { |c| c.split(";").first }.join("; ")
 
 def sid_of(cookie) = cookie[/(?:\A|; )road\.sid=([^;]+)/, 1].to_s
 
@@ -125,32 +124,34 @@ check "unknown page", client.get("/nowhere").status, 404
 check "api 404 is JSON", client.get("/api/workshops/99").body, '{"error":"not_found"}'.b
 
 api = client.get("/api/workshops/1")
-check "api fields", JSON.parse(api.body).keys, ["id", "title", "starts_at", "capacity", "remaining", "room"]
+check "api fields", JSON.parse(api.body).keys, %w[id title starts_at capacity remaining room]
 tag = api.header("etag").to_s
 check "etag present", tag.start_with?("\""), true
-check "if-none-match gives 304", client.request("GET", "/api/workshops/1", headers: {"If-None-Match" => tag}).status, 304
+check "if-none-match gives 304", client.request("GET", "/api/workshops/1", headers: { "If-None-Match" => tag }).status, 304
 
 login_page = client.get("/login")
 cookie = cookie_of(login_page)
 token = token_of(login_page.body)
 check "the signed-out login form stores no session", sid_of(cookie), ""
 check "its CSRF token rides in its own cookie", cookie.start_with?("road.sid.csrf="), true
-form = {"Content-Type" => "application/x-www-form-urlencoded", "Cookie" => cookie}
-check "login without token is refused", client.request("POST", "/login", headers: form, body: "email=mei%40example.test&password=password").status, 403
+form = { "Content-Type" => "application/x-www-form-urlencoded", "Cookie" => cookie }
+check "login without token is refused", client.request("POST", "/login", headers: form, body: "email=mei%40example.test&password=password").status,
+  403
 signed = client.request("POST", "/login", headers: form, body: "_csrf=#{token}&email=mei%40example.test&password=password")
 check "login redirects", signed.status, 303
 member = cookie_of(signed)
 check "login starts a stored session", sid_of(member).length, 43
-page = client.request("GET", "/workshops/1", headers: {"Cookie" => member})
+page = client.request("GET", "/workshops/1", headers: { "Cookie" => member })
 member_token = token_of(page.body)
 check "member sees the booking form", page.body.include?("Book a seat"), true
-json = {"Cookie" => member, "Content-Type" => "application/json", "X-CSRF-Token" => member_token}
+json = { "Cookie" => member, "Content-Type" => "application/json", "X-CSRF-Token" => member_token }
 created = client.request("POST", "/api/workshops/1/bookings", headers: json, body: "")
 check "api booking", created.status, 201
 check "api duplicate", client.request("POST", "/api/workshops/1/bookings", headers: json, body: "").body, '{"error":"already_booked"}'.b
 check "api malformed json", client.request("POST", "/api/workshops/1/bookings", headers: json, body: "{x").status, 400
-check "stranger gets 401", client.request("POST", "/api/workshops/1/bookings", headers: {"Content-Type" => "application/json"}, body: "").status, 401
-check "member cannot open the organizer form", client.request("GET", "/workshops/new", headers: {"Cookie" => member}).status, 403
+check "stranger gets 401", client.request("POST", "/api/workshops/1/bookings", headers: { "Content-Type" => "application/json" }, body: "").status,
+  401
+check "member cannot open the organizer form", client.request("GET", "/workshops/new", headers: { "Cookie" => member }).status, 403
 booking_id = JSON.parse(created.body)["id"]
 check "api cancel", client.request("DELETE", "/api/bookings/#{booking_id}", headers: json).status, 204
 

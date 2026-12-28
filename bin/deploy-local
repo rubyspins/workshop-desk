@@ -27,9 +27,7 @@ names.each { |n| Targets.fetch(n) }
 
 FileUtils.mkdir_p(File.join(OUT, "mail"))
 secrets = File.join(OUT, "secrets.env")
-unless File.exist?(secrets)
-  File.write(secrets, "SECRET_KEY_BASE=#{SecureRandom.hex(64)}\nJWT_SECRET=#{SecureRandom.hex(32)}\n", perm: 0o600)
-end
+File.write(secrets, "SECRET_KEY_BASE=#{SecureRandom.hex(64)}\nJWT_SECRET=#{SecureRandom.hex(32)}\n", perm: 0o600) unless File.exist?(secrets)
 REVISION = `git -C #{ROOT} rev-parse --short HEAD`.strip
 
 def say(line) = puts(line)
@@ -38,6 +36,7 @@ def run!(env, *cmd, quiet: false)
   say "  $ #{cmd.join(" ")}" unless quiet
   out, status = Open3.capture2e(env, *cmd)
   return out if status.success?
+
   puts out.lines.last(30).join
   abort "failed: #{cmd.join(" ")}"
 end
@@ -55,6 +54,7 @@ def wait_ready(port, since: Time.now, limit: 120)
   until Time.now - started > limit
     r = http(port, "/ready")
     return Time.now - started if r&.code == "200"
+
     sleep 0.25
   end
   nil
@@ -62,10 +62,16 @@ end
 
 def follow_logs(name)
   pidfile = File.join(OUT, "#{name}.logs.pid")
-  (Process.kill("TERM", File.read(pidfile).to_i) rescue nil) if File.exist?(pidfile)
+  if File.exist?(pidfile)
+    begin
+      Process.kill("TERM", File.read(pidfile).to_i)
+    rescue StandardError
+      nil
+    end
+  end
   log = File.join(OUT, "#{name}.log")
   pid = Process.spawn(*COMPOSE, "logs", "-f", "--no-log-prefix", "--no-color", "#{name}-web",
-                      %i[out err] => [log, "w"], pgroup: true)
+    %i[out err] => [log, "w"], pgroup: true)
   Process.detach(pid)
   File.write(pidfile, pid.to_s)
 end
@@ -76,7 +82,7 @@ results = []
 names.each do |name|
   t = Targets.fetch(name)
   port = t.port + 1000
-  env = {"TAG" => "current", "REVISION" => REVISION}
+  env = { "TAG" => "current", "REVISION" => REVISION }
   say "#{name}:"
   FileUtils.rm_f(File.join(OUT, "#{name}.up"))
   mail = File.join(OUT, "mail", name)
@@ -104,7 +110,7 @@ names.each do |name|
   size = `docker image inspect -f '{{.Size}}' workshops/#{name}:current`.to_i
   File.write(File.join(OUT, "#{name}.up"), "#{port}\n")
   printf("  ready on http://127.0.0.1:%d in %.1fs (build %.1fs, image %.0f MB), smoke ok\n", port, ready, build_s, size / 1e6)
-  results << {name: name, build_s: build_s.round(1), ready_s: ready.round(2), image_mb: (size / 1e6).round(1)}
+  results << { name:, build_s: build_s.round(1), ready_s: ready.round(2), image_mb: (size / 1e6).round(1) }
 end
 # Merge with earlier runs, so redeploying one target keeps the results of the others.
 json = File.join(OUT, "deploy.json")
@@ -118,7 +124,7 @@ report = []
 names.each do |name|
   t = Targets.fetch(name)
   port = t.port + 1000
-  env = {"TAG" => "current", "REVISION" => REVISION}
+  env = { "TAG" => "current", "REVISION" => REVISION }
   say "#{name}: lifecycle"
   before = http(port, "/api/workshops/2")&.body
 
@@ -135,7 +141,7 @@ names.each do |name|
   kept = http(port, "/api/workshops/2")&.body == before
 
   # Upgrade: a new image tag; `up` re-runs <t>-migrate once, then replaces web and worker.
-  up_env = {"TAG" => "next", "REVISION" => "#{REVISION}-next"}
+  up_env = { "TAG" => "next", "REVISION" => "#{REVISION}-next" }
   run!(up_env, *COMPOSE, "build", "#{name}-migrate", quiet: true)
   t0 = Time.now
   run!(up_env, *COMPOSE, "up", "-d", "#{name}-web", "#{name}-worker", quiet: true)
@@ -152,8 +158,8 @@ names.each do |name|
   follow_logs(name)
 
   row = format("%-12s SIGTERM stop %.1fs exit web=%s worker=%s | restart ready %.1fs data %s | upgrade -> %s ready %.1fs data %s | rollback -> %s ready %.1fs data %s",
-               name, stop_s, codes["web"], codes["worker"], restart_s, kept ? "kept" : "LOST",
-               upgraded, upgrade_s, kept_up ? "kept" : "LOST", rolled, rollback_s, kept_back ? "kept" : "LOST")
+    name, stop_s, codes["web"], codes["worker"], restart_s, kept ? "kept" : "LOST",
+    upgraded, upgrade_s, kept_up ? "kept" : "LOST", rolled, rollback_s, kept_back ? "kept" : "LOST")
   say "  #{row}"
   report << row
 end
