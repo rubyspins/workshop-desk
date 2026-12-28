@@ -7,7 +7,7 @@ ROM::SQL.migration do
       foreign_key :workshop_id, :workshops, null: false, on_delete: :cascade
       foreign_key :user_id, :users, null: false, on_delete: :cascade
       column :created_at, DateTime, null: false
-      index [:workshop_id, :user_id], unique: true
+      index %i[workshop_id user_id], unique: true
       index :user_id
     end
   end

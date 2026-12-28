@@ -6,6 +6,7 @@ module Desk
       module Bookings
         class Destroy < API::Action
           include Deps["repos.booking_repo"]
+
           before :require_api_user!
 
           def handle(request, response)

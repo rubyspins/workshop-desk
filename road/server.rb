@@ -20,7 +20,7 @@ cli.command("serve", "Serve HTTP until SIGTERM") do |_args|
 end
 cli.command("migrate", "Back up, then apply pending migrations and create the sessions table") do |_args|
   backup = "#{Desk.path}.pre-migrate-#{Time.now.to_i}"
-  version = Spinoff::Migrator.run(Desk.db, Spinoff.migrations, backup: backup)
+  version = Spinoff::Migrator.run(Desk.db, Spinoff.migrations, backup:)
   puts "desk: backup written to #{backup}" if File.exist?(backup)
   DeskApp::SESSIONS.install
   puts "desk: #{Desk.path} at schema version #{version}"

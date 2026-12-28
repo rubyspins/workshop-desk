@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# encoding: utf-8
+
 # Closer to real use than bench/run. Same setup: production images, one web process, one
 # request thread, wrk on the same machine, 32 connections. Linux only.
 #
@@ -51,6 +51,7 @@ class Seat
     fill until @buf.include?("\r\n\r\n")
     head, @buf = @buf.split("\r\n\r\n", 2)
     raise "upgrade refused: #{head.lines.first}" unless head.start_with?("HTTP/1.1 101")
+
     send_text(JSON.generate(command: "subscribe", identifier: JSON.generate(channel: "SeatsChannel", workshop_id: 1))) if cable
     parse
     read until @count
@@ -79,14 +80,19 @@ class Seat
     while @buf.bytesize >= 2
       size = @buf.getbyte(1) & 0x7F
       from = 2
-      size, from = @buf.unpack1("n", offset: 2), 4 if size == 126
+      if size == 126
+        size = @buf.unpack1("n", offset: 2)
+        from = 4
+      end
       break if @buf.bytesize < from + size
+
       opcode = @buf.getbyte(0) & 0x0F
       data = @buf.byteslice(from, size)
       @buf = @buf.byteslice(from + size, @buf.bytesize)
       frame(10, data) if opcode == 9
       raise "server closed the socket" if opcode == 8
-      @count = $1.to_i if opcode == 1 && data =~ /"remaining":\s*(\d+)/
+
+      @count = ::Regexp.last_match(1).to_i if opcode == 1 && data =~ /"remaining":\s*(\d+)/
     end
   end
 end
@@ -100,7 +106,11 @@ def delivery(seats, count)
   until waiting.empty?
     ready, = IO.select(waiting.keys, nil, nil, 10)
     raise "#{waiting.size} sockets never got the count" if ready.nil?
-    ready.each { |io| waiting[io].read; waiting.delete(io) if waiting[io].count == count }
+
+    ready.each do |io|
+      waiting[io].read
+      waiting.delete(io) if waiting[io].count == count
+    end
   end
   (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000
 end
@@ -116,14 +126,18 @@ def measure(name)
   mei = member.call("mei@example.test")
   cookie = ->(c) { c.cookies.map { |k, v| "#{k}=#{v}" }.join("; ") }
   csrf = ken.csrf_header["X-CSRF-Token"]
-  headers = {"X-CSRF-Token" => csrf, "Accept" => "application/json"}
-  tidy = -> { ken.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.uniq.each { |id| ken.delete("/api/bookings/#{id}", headers: headers) } }
+  headers = { "X-CSRF-Token" => csrf, "Accept" => "application/json" }
+  tidy = lambda {
+    ken.get("/bookings").body.scan(%r{/bookings/(\d+)/cancel}).flatten.uniq.each do |id|
+      ken.delete("/api/bookings/#{id}", headers:)
+    end
+  }
   tidy.call
-  env = {"BENCH_COOKIE" => cookie.call(mei)}
-  writer = {"BENCH_COOKIE" => cookie.call(ken), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1"}
+  env = { "BENCH_COOKIE" => cookie.call(mei) }
+  writer = { "BENCH_COOKIE" => cookie.call(ken), "BENCH_CSRF" => csrf, "BENCH_WORKSHOP" => "1" }
   load = ["-t2", "-c32"]
   mix = [*load, "-s", File.join(__dir__, "mix.lua"), BASE]
-  row = {target: ENVS.empty? ? name : "#{name} #{ENVS.map { |p| p.join("=") }.join(" ")}", errors: 0}
+  row = { target: ENVS.empty? ? name : "#{name} #{ENVS.map { |p| p.join("=") }.join(" ")}", errors: 0 }
   note = lambda do |key, log|
     r = parse(log)
     row[:errors] += r[:errors]
@@ -134,7 +148,7 @@ def measure(name)
   # Signed-in pages really are signed in.
   abort "#{name}: not signed in" unless mei.get("/bookings").status == 200 && mei.get("/workshops").body.include?("Mei")
 
-  {list: "/workshops", page: "/workshops/2"}.each do |key, path|
+  { list: "/workshops", page: "/workshops/2" }.each do |key, path|
     args = [*load, "-H", "Cookie: #{env["BENCH_COOKIE"]}", BASE + path]
     wrk(2, args, {})
     note.call(key, wrk(6, args, {}))
@@ -153,7 +167,10 @@ def measure(name)
 
   logins = 0
   finished = false
-  signing_in = Thread.new { (member.call("ken@example.test"); logins += 1) until finished }
+  signing_in = Thread.new do
+    (member.call("ken@example.test")
+     logins += 1) until finished
+  end
   note.call(:login, wrk(6, [*load, "#{BASE}/api/workshops/2"], {}))
   finished = true
   signing_in.join
@@ -167,9 +184,9 @@ def measure(name)
   row[:ws_kb_each] = ((usage(pid).last - before) * 1024 / SOCKETS).round(1)
   times = 10.times.flat_map do
     id = nil
-    booked = delivery(seats, 0) { id = ken.post_json("/api/workshops/1/bookings", "", headers: headers).json["id"] }
+    booked = delivery(seats, 0) { id = ken.post_json("/api/workshops/1/bookings", "", headers:).json["id"] }
     sleep 0.2
-    cancelled = delivery(seats, 1) { ken.delete("/api/bookings/#{id}", headers: headers) }
+    cancelled = delivery(seats, 1) { ken.delete("/api/bookings/#{id}", headers:) }
     sleep 0.2
     [booked, cancelled]
   end
@@ -201,6 +218,6 @@ FileUtils.mkdir_p(OUT)
 puts machine
 runs = (ARGV.empty? ? Targets::ALL.keys : ARGV).map { |name| measure(name) }
 file = File.join(OUT, "real-#{LABEL}.json")
-File.write(file, JSON.pretty_generate(machine: machine, date: Time.now.utc.strftime("%Y-%m-%d"), sockets: SOCKETS, runs: runs.compact) + "\n")
+File.write(file, JSON.pretty_generate(machine:, date: Time.now.utc.strftime("%Y-%m-%d"), sockets: SOCKETS, runs: runs.compact) + "\n")
 puts "saved #{file}"
 exit 1 if runs.any? { |r| r.nil? || r[:errors] > 0 }

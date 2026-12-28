@@ -19,14 +19,15 @@ class DeskApp < Sinatra::Base
   set :erb, escape_html: true # Erubi escapes <%= %>; <%== %> is raw
 
   use Rack::Session::Cookie, key: "desk.session", secret: ENV.fetch("SECRET_KEY_BASE"),
-                             same_site: :lax, httponly: true, secure: ENV["COOKIE_SECURE"] == "1"
+    same_site: :lax, httponly: true, secure: ENV["COOKIE_SECURE"] == "1"
   # A signed-out API write must reach its route to get a 401, so CSRF lets it through.
   use Rack::Protection::AuthenticityToken,
-      allow_if: ->(env) { env["PATH_INFO"].start_with?("/api/") && Rack::Request.new(env).session["user_id"].nil? }
+    allow_if: ->(env) { env["PATH_INFO"].start_with?("/api/") && Rack::Request.new(env).session["user_id"].nil? }
 
   helpers do
     def current_user
       return @current_user if defined?(@current_user)
+
       @current_user = session["user_id"] && User[session["user_id"]]
     end
 
@@ -42,27 +43,26 @@ class DeskApp < Sinatra::Base
 
     def require_organizer!
       user = require_user!
-      halt 403, erb(:message, locals: {heading: "Forbidden", text: "Only organizers can do that."}) unless user.organizer?
+      halt 403, erb(:message, locals: { heading: "Forbidden", text: "Only organizers can do that." }) unless user.organizer?
       user
     end
 
     def api_error(status, code) = halt(status, json(error: code))
 
-    def find_workshop!(id)
-      Workshop[id.to_i] || not_found
-    end
+    def find_workshop!(id) = Workshop[id.to_i] || not_found
   end
 
   get("/up") { json status: "ok" }
   get "/ready" do
     next json(status: "ready") if Sequel::Migrator.is_current?(DB, MIGRATIONS)
+
     status 503
     json status: "migrations pending"
   end
   get("/") { redirect "/workshops" }
 
   get "/login" do
-    erb :login, locals: {email: "", error: nil}
+    erb :login, locals: { email: "", error: nil }
   end
 
   post "/login" do
@@ -73,7 +73,7 @@ class DeskApp < Sinatra::Base
       redirect "/workshops", 303
     end
     status 422
-    erb :login, locals: {email: params["email"].to_s, error: "Wrong email or password."}
+    erb :login, locals: { email: params["email"].to_s, error: "Wrong email or password." }
   end
 
   post "/logout" do
@@ -85,12 +85,12 @@ class DeskApp < Sinatra::Base
     q = params["q"].to_s.strip
     number = [params["page"].to_i, 1].max
     page = Workshop.search(q).with_remaining.order(:starts_at, :id).paginate(number, Workshop::PER_PAGE)
-    erb :"workshops/index", locals: {workshops: page.all, q: q, page: page}
+    erb :"workshops/index", locals: { workshops: page.all, q:, page: }
   end
 
   get "/workshops/new" do
     require_organizer!
-    erb :"workshops/form", locals: {workshop: Workshop.new(capacity: 10), action: "/workshops", heading: "New workshop"}
+    erb :"workshops/form", locals: { workshop: Workshop.new(capacity: 10), action: "/workshops", heading: "New workshop" }
   end
 
   post "/workshops" do
@@ -101,12 +101,12 @@ class DeskApp < Sinatra::Base
       redirect "/workshops/#{workshop.id}", 303
     end
     status 422
-    erb :"workshops/form", locals: {workshop: workshop, action: "/workshops", heading: "New workshop"}
+    erb :"workshops/form", locals: { workshop:, action: "/workshops", heading: "New workshop" }
   end
 
   get "/workshops/:id" do
     pass unless params["id"].match?(/\A\d+\z/)
-    erb :"workshops/show", locals: {workshop: find_workshop!(params["id"]), error: nil}
+    erb :"workshops/show", locals: { workshop: find_workshop!(params["id"]), error: nil }
   end
 
   # Upgrades to a WebSocket; cross-origin upgrades are refused first (cross-site
@@ -127,7 +127,7 @@ class DeskApp < Sinatra::Base
 
   get "/workshops/:id/edit" do
     require_organizer!
-    erb :"workshops/form", locals: {workshop: find_workshop!(params["id"]), action: "/workshops/#{params["id"]}", heading: "Edit workshop"}
+    erb :"workshops/form", locals: { workshop: find_workshop!(params["id"]), action: "/workshops/#{params["id"]}", heading: "Edit workshop" }
   end
 
   patch "/workshops/:id" do
@@ -138,7 +138,7 @@ class DeskApp < Sinatra::Base
       redirect "/workshops/#{workshop.id}", 303
     end
     status 422
-    erb :"workshops/form", locals: {workshop: workshop, action: "/workshops/#{workshop.id}", heading: "Edit workshop"}
+    erb :"workshops/form", locals: { workshop:, action: "/workshops/#{workshop.id}", heading: "Edit workshop" }
   end
 
   post "/workshops/:id/cancel" do
@@ -156,20 +156,20 @@ class DeskApp < Sinatra::Base
       redirect "/bookings", 303
     rescue Booking::Refused => e
       status e.status
-      erb :"workshops/show", locals: {workshop: workshop, error: Booking::MESSAGES[e.code]}
+      erb :"workshops/show", locals: { workshop:, error: Booking::MESSAGES[e.code] }
     end
   end
 
   get "/bookings" do
     user = require_user!
     bookings = user.bookings_dataset.eager(:workshop).all.sort_by { |b| [b.workshop.starts_at, b.id] }
-    erb :"bookings/index", locals: {bookings: bookings}
+    erb :"bookings/index", locals: { bookings: }
   end
 
   post "/bookings/:id/cancel" do
     user = require_user!
     booking = Booking[params["id"].to_i] || not_found
-    halt 403, erb(:message, locals: {heading: "Forbidden", text: "That booking is not yours."}) if booking.user_id != user.id
+    halt 403, erb(:message, locals: { heading: "Forbidden", text: "That booking is not yours." }) if booking.user_id != user.id
     booking.destroy
     redirect "/bookings", 303
   end
@@ -177,8 +177,8 @@ class DeskApp < Sinatra::Base
   # JSON API
   get "/api/workshops/:id" do
     workshop = Workshop[params["id"].to_i] or api_error(404, "not_found")
-    data = {id: workshop.id, title: workshop.title, starts_at: workshop.starts_at.utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            capacity: workshop.capacity, remaining: workshop.remaining, room: workshop.room}
+    data = { id: workshop.id, title: workshop.title, starts_at: workshop.starts_at.utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            capacity: workshop.capacity, remaining: workshop.remaining, room: workshop.room }
     cache_control :private, max_age: 0
     etag "workshop-#{workshop.id}-#{workshop.updated_at.to_f}-#{data[:remaining]}-v1"
     json data
@@ -221,7 +221,7 @@ class DeskApp < Sinatra::Base
       content_type :json
       JSON.generate(error: "not_found")
     else
-      erb :message, locals: {heading: "Not found", text: "There is nothing at this address."}
+      erb :message, locals: { heading: "Not found", text: "There is nothing at this address." }
     end
   end
 
@@ -229,7 +229,7 @@ class DeskApp < Sinatra::Base
     if api?
       json error: "internal"
     else
-      erb :message, locals: {heading: "Something went wrong", text: "The error was logged. Please try again."}
+      erb :message, locals: { heading: "Something went wrong", text: "The error was logged. Please try again." }
     end
   end
 end

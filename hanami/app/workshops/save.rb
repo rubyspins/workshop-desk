@@ -11,7 +11,7 @@ module Desk
       include Deps["repos.workshop_repo", "repos.booking_repo", "settings"]
 
       MAX_POSTER = 2 * 1024 * 1024
-      SIGNATURES = {"png" => "\x89PNG\r\n\x1A\n".b, "jpg" => "\xFF\xD8\xFF".b}.freeze
+      SIGNATURES = { "png" => "\x89PNG\r\n\x1A\n".b, "jpg" => "\xFF\xD8\xFF".b }.freeze
 
       def call(input, id: nil)
         attributes = step validate(input, id)
@@ -37,7 +37,7 @@ module Desk
         errors.concat(poster_errors(input[:poster])) if input[:poster]
         return Failure[:invalid, errors] if errors.any?
 
-        Success({title:, starts_at:, capacity:})
+        Success({ title:, starts_at:, capacity: })
       end
 
       def poster_errors(upload)

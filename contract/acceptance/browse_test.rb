@@ -26,9 +26,9 @@ class BrowseTest < AcceptanceTest
     11.times { |i| create_workshop(title: "#{prefix} #{i}", capacity: 5) }
     q = URI.encode_www_form_component(prefix)
     ids = ->(page) { client.get("/workshops?q=#{q}&page=#{page}").body.scan(%r{href="/workshops/(\d+)"}).flatten.uniq }
-    assert_equal 10, ids.(1).size
-    assert_equal 1, ids.(2).size
-    assert_empty ids.(1) & ids.(2)
+    assert_equal 10, ids.call(1).size
+    assert_equal 1, ids.call(2).size
+    assert_empty ids.call(1) & ids.call(2)
   end
 
   def test_detail_shows_remaining_seats
@@ -38,9 +38,7 @@ class BrowseTest < AcceptanceTest
     assert_match(/Remaining seats: \d+/, r.body)
   end
 
-  def test_unknown_workshop_is_404
-    assert_equal 404, client.get("/workshops/999999").status
-  end
+  def test_unknown_workshop_is_404 = assert_equal 404, client.get("/workshops/999999").status
 
   def test_titles_are_html_escaped
     id = create_workshop(title: "<script>alert(1)</script> & co")

@@ -11,14 +11,12 @@ module Desk
         config.formats.default = :json
 
         handle_exception NotFound => :handle_not_found,
-                         Forbidden => :handle_forbidden,
-                         Hanami::Action::BodyParsingError => :handle_bad_request
+          Forbidden => :handle_forbidden,
+          Hanami::Action::BodyParsingError => :handle_bad_request
 
         private
 
-        def verify_csrf_token?(request, response)
-          super && !request.session[:user_id].nil?
-        end
+        def verify_csrf_token?(request, response) = super && !request.session[:user_id].nil?
 
         def require_api_user!(request, response)
           error(response, 401, "unauthorized") unless current_user(request)

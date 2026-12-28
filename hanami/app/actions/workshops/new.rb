@@ -7,7 +7,7 @@ module Desk
         before :require_organizer!
 
         def handle(_request, response)
-          response[:values] = {capacity: 10}
+          response[:values] = { capacity: 10 }
           response[:errors] = []
         end
       end

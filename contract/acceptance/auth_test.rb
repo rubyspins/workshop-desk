@@ -5,13 +5,13 @@ class AuthTest < AcceptanceTest
     c = client
     name, token = c.token_from("/login")
     before = c.cookies.dup
-    r = c.post_form("/login", {name => token, "email" => MEI, "password" => "password"})
+    r = c.post_form("/login", { name => token, "email" => MEI, "password" => "password" })
     assert_includes [302, 303], r.status
     changed = c.cookies.select { |k, v| before[k] != v }
     refute_empty changed, "login must issue a new session cookie"
     unless before.empty?
       assert(before.none? { |k, v| c.cookies[k] == v && k =~ /sess|_session|road|rack/i },
-             "session cookie value must change on login (rotation)")
+        "session cookie value must change on login (rotation)")
     end
     assert_equal 200, c.get("/bookings").status
     out = c.sign_out
@@ -24,7 +24,7 @@ class AuthTest < AcceptanceTest
   def test_wrong_password_does_not_sign_in
     c = client
     name, token = c.token_from("/login")
-    r = c.post_form("/login", {name => token, "email" => MEI, "password" => "nope"})
+    r = c.post_form("/login", { name => token, "email" => MEI, "password" => "nope" })
     assert_includes [401, 422, 200], r.status
     assert_includes [302, 303], c.get("/bookings").status
   end
@@ -48,7 +48,7 @@ class AuthTest < AcceptanceTest
   def test_login_without_csrf_token_is_refused
     c = client
     c.get("/login")
-    r = c.post_form("/login", {"email" => MEI, "password" => "password"})
+    r = c.post_form("/login", { "email" => MEI, "password" => "password" })
     assert_includes [400, 403, 422], r.status
   end
 end

@@ -40,6 +40,7 @@ class LiveSeats
   def send_count(conn)
     text = LiveSeats.message(@id)
     return if text == @last_text
+
     @last_text = text
     conn.send_text(text)
   rescue Spinoff::SQLiteError => e
@@ -52,7 +53,7 @@ class LiveSeats
   def self.tick_seconds = ENV.fetch("LIVE_SEATS_TICK", "1.0").to_f
 
   # Read through LiveReader, never Desk.db: ticks run on socket threads under Puma.
-  def self.message(id) = JSON.generate({"workshop_id" => id, "remaining" => LiveReader.remaining(id)})
+  def self.message(id) = JSON.generate({ "workshop_id" => id, "remaining" => LiveReader.remaining(id) })
 
   def self.changed(id) = Road.broadcast(channel(id), message(id))
 end
@@ -61,15 +62,15 @@ class DeskApp < Road
   # Resolved when a process first opens it, so a test can still choose the file (Road #7).
   SESSIONS = Road::SQLiteSessions.new { Desk.path }
   STORE = server_sessions SESSIONS, max_age: 14 * 24 * 3600, secure: ENV["COOKIE_SECURE"] == "1"
-  JSON_UNSAFE = ["POST", "PUT", "PATCH", "DELETE"]
+  JSON_UNSAFE = %w[POST PUT PATCH DELETE]
 
   default_headers "x-frame-options" => "DENY", "x-content-type-options" => "nosniff",
-                  "referrer-policy" => "same-origin"
+    "referrer-policy" => "same-origin"
   log_requests
 
   # API writes need a signed-in session before CSRF is checked, so a stranger gets 401.
   before "/api" do
-    halt 401, {error: "unauthorized"} if JSON_UNSAFE.include?(request_method) && session_account.empty?
+    halt 401, { error: "unauthorized" } if JSON_UNSAFE.include?(request_method) && session_account.empty?
   end
   csrf_protection
 
@@ -79,9 +80,7 @@ class DeskApp < Road
     account.empty? ? nil : Users.find(account.to_i)
   end
 
-  def self.page(title, user)
-    html Views.layout(title: title, user: user, csrf: csrf_tag) { yield }
-  end
+  def self.page(title, user) = html Views.layout(title:, user:, csrf: csrf_tag) { yield }
 
   def self.require_user!
     user = current_user
@@ -106,26 +105,26 @@ class DeskApp < Road
 
   def self.show_workshop(workshop, user, error)
     page(workshop["title"], user) do
-      Views.workshops_show(workshop: workshop, remaining: Workshops.remaining(workshop), user: user,
-                           csrf: csrf_tag, error: error)
+      Views.workshops_show(workshop:, remaining: Workshops.remaining(workshop), user:,
+        csrf: csrf_tag, error:)
     end
   end
 
   def self.workshop_form(heading, action, values, errors, user)
-    page(heading, user) { Views.workshops_form(action: action, heading: heading, values: values, errors: errors, csrf: csrf_tag) }
+    page(heading, user) { Views.workshops_form(action:, heading:, values:, errors:, csrf: csrf_tag) }
   end
 
   # Operations
   get "/up" do
-    {status: "ok"}
+    { status: "ok" }
   end
 
   get "/ready" do
     if Desk.schema_version == Desk.latest_version
-      {status: "ready"}
+      { status: "ready" }
     else
       status 503
-      {status: "migrations pending"}
+      { status: "migrations pending" }
     end
   end
 
@@ -161,12 +160,12 @@ class DeskApp < Road
       rows = Workshops.page(q, number)
       more = rows.length > Workshops::PER_PAGE
       rows = rows.first(Workshops::PER_PAGE)
-      page("Workshops", current_user) { Views.workshops_index(workshops: rows, q: q, page: number, more: more) }
+      page("Workshops", current_user) { Views.workshops_index(workshops: rows, q:, page: number, more:) }
     end
 
     get "/new" do
       user = require_organizer!
-      workshop_form("New workshop", "/workshops", {"title" => "", "starts_at" => "", "capacity" => "10"}, [], user)
+      workshop_form("New workshop", "/workshops", { "title" => "", "starts_at" => "", "capacity" => "10" }, [], user)
     end
 
     post "", max_body: Workshops::MAX_FORM do
@@ -206,8 +205,8 @@ class DeskApp < Road
       user = require_organizer!
       workshop = Workshops.find(id)
       not_found! if workshop.nil?
-      values = {"title" => workshop["title"], "starts_at" => Desk.form_time(workshop["starts_at"]),
-                "capacity" => workshop["capacity"].to_s}
+      values = { "title" => workshop["title"], "starts_at" => Desk.form_time(workshop["starts_at"]),
+                "capacity" => workshop["capacity"].to_s }
       workshop_form("Edit workshop", "/workshops/#{id}", values, [], user)
     end
 
@@ -275,7 +274,7 @@ class DeskApp < Road
   on "/api" do
     get "/workshops/:id(int)" do |id|
       workshop = Workshops.find(id)
-      halt 404, {error: "not_found"} if workshop.nil?
+      halt 404, { error: "not_found" } if workshop.nil?
       data = Workshops.api_json(workshop)
       set_header "cache-control", "private, max-age=0"
       etag "workshop-#{id}-#{workshop["updated_at"].delete(" :.-")}-#{data["remaining"]}-v1"
@@ -284,29 +283,29 @@ class DeskApp < Road
 
     post "/workshops/:id(int)/bookings" do |id|
       user = current_user
-      halt 403, {error: "forbidden"} unless user["role"] == "member"
+      halt 403, { error: "forbidden" } unless user["role"] == "member"
       if body.strip != "" && header("content-type").to_s.start_with?("application/json")
         begin
           JSON.parse(body)
         rescue JSON::ParserError
-          halt 400, {error: "bad_request"}
+          halt 400, { error: "bad_request" }
         end
       end
       begin
         booking = Bookings.book(id, user["id"])
         LiveSeats.changed(id)
         status 201
-        {id: booking}
+        { id: booking }
       rescue Bookings::Refused => e
-        halt e.status, {error: e.code}
+        halt e.status, { error: e.code }
       end
     end
 
     delete "/bookings/:id(int)" do |id|
       user = current_user
       booking = Bookings.find(id)
-      halt 404, {error: "not_found"} if booking.nil?
-      halt 403, {error: "forbidden"} if booking["user_id"] != user["id"]
+      halt 404, { error: "not_found" } if booking.nil?
+      halt 403, { error: "forbidden" } if booking["user_id"] != user["id"]
       Bookings.cancel(id)
       LiveSeats.changed(booking["workshop_id"])
       status 204
@@ -321,7 +320,7 @@ class DeskApp < Road
 
   not_found do
     if path.start_with?("/api/")
-      {error: "not_found"}
+      { error: "not_found" }
     else
       page("Not found", nil) { Views.message(heading: "Not found", text: "There is nothing at this address.") }
     end
@@ -329,9 +328,11 @@ class DeskApp < Road
 
   error do |_e|
     if path.start_with?("/api/")
-      {error: "internal"}
+      { error: "internal" }
     else
-      html Views.layout(title: "Error", user: nil, csrf: "") { Views.message(heading: "Something went wrong", text: "The error was logged. Please try again.") }
+      html Views.layout(title: "Error", user: nil, csrf: "") {
+        Views.message(heading: "Something went wrong", text: "The error was logged. Please try again.")
+      }
     end
   end
 end

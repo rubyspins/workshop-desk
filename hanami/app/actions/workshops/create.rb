@@ -5,6 +5,7 @@ module Desk
     module Workshops
       class Create < Desk::Action
         include Deps[save: "workshops.save", form: "views.workshops.new"]
+
         before :require_organizer!
 
         def handle(request, response)

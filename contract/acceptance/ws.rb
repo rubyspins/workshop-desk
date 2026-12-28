@@ -28,21 +28,27 @@ module Acceptance
       until head.include?("\r\n\r\n")
         raise "handshake timed out: #{head.inspect}" if Time.now > deadline
         next unless IO.select([sock], nil, nil, 0.2)
+
         chunk = sock.read_nonblock(4096, exception: false)
         next if chunk == :wait_readable
         break if chunk.nil? # the server closed the connection
+
         head << chunk.b
       end
       raw_head, rest = head.split("\r\n\r\n", 2)
       status_line, *header_lines = raw_head.to_s.split("\r\n")
-      status = status_line.to_s[/\AHTTP\/1\.1 (\d{3})/, 1].to_i
-      hdrs = header_lines.to_h { |l| k, v = l.split(":", 2); [k.to_s.downcase, v.to_s.strip] }
+      status = status_line.to_s[%r{\AHTTP/1\.1 (\d{3})}, 1].to_i
+      hdrs = header_lines.to_h do |l|
+        k, v = l.split(":", 2)
+        [k.to_s.downcase, v.to_s.strip]
+      end
       unless status == 101
         sock.close
         return Handshake.new(status, hdrs, nil)
       end
       expected = [Digest::SHA1.digest(key + GUID)].pack("m0")
       raise "bad Sec-WebSocket-Accept #{hdrs["sec-websocket-accept"].inspect}" unless hdrs["sec-websocket-accept"] == expected
+
       Handshake.new(status, hdrs, new(sock, rest.to_s.b))
     end
 
@@ -66,7 +72,11 @@ module Acceptance
       nil
     ensure
       @closed = true
-      @sock.close rescue nil
+      begin
+        @sock.close
+      rescue StandardError
+        nil
+      end
     end
 
     # The next text message, or nil when the deadline passes or the server closes.
@@ -78,7 +88,8 @@ module Acceptance
         opcode, payload = frame
         case opcode
         when 1 then return payload.force_encoding("UTF-8")
-        when 8 then @closed = true; return nil
+        when 8 then @closed = true
+                    return nil
         when 9 then write_frame(10, payload)
         when 10 then @pongs << payload
         end
@@ -116,10 +127,12 @@ module Acceptance
       while @buf.bytesize < n
         left = deadline - Time.now
         return false if left <= 0
+
         IO.select([@sock], nil, nil, [left, 0.2].min) or next
         chunk = @sock.read_nonblock(65_536, exception: false)
         next if chunk == :wait_readable
         return false if chunk.nil?
+
         @buf << chunk.b
       end
       true
@@ -127,20 +140,27 @@ module Acceptance
 
     def next_frame(deadline)
       return nil unless fill(2, deadline)
+
       b0, b1 = @buf.unpack("CC")
       opcode = b0 & 0x0f
       len = b1 & 0x7f
       offset = 2
       if len == 126
         return nil unless fill(4, deadline)
-        len = @buf.byteslice(2, 2).unpack1("n"); offset = 4
+
+        len = @buf.byteslice(2, 2).unpack1("n")
+        offset = 4
       elsif len == 127
         return nil unless fill(10, deadline)
-        hi, lo = @buf.byteslice(2, 8).unpack("NN"); len = (hi << 32) | lo; offset = 10
+
+        hi, lo = @buf.byteslice(2, 8).unpack("NN")
+        len = (hi << 32) | lo
+        offset = 10
       end
       masked = (b1 & 0x80) != 0
       offset += 4 if masked
       return nil unless fill(offset + len, deadline)
+
       payload = @buf.byteslice(offset, len)
       if masked
         key = @buf.byteslice(offset - 4, 4)
@@ -164,13 +184,19 @@ module Acceptance
         # so the harness sends its own origin when the test gives none.
         hs = WS.open(BASE, "/cable", origin: origin || BASE)
         return [hs.status, nil] unless hs.ws
+
         live = new(hs.ws, true)
         identifier = JSON.generate(channel: "SeatsChannel", workshop_id: id)
-        hs.ws.send_text(JSON.generate(command: "subscribe", identifier: identifier))
+        hs.ws.send_text(JSON.generate(command: "subscribe", identifier:))
         result = live.await_subscription
-        return [result == :confirmed ? 101 : 404, result == :confirmed ? live : (hs.ws.close; nil)]
+        return [result == :confirmed ? 101 : 404, if result == :confirmed
+                                                    live
+                                                  else
+                                                    (hs.ws.close
+                                                     nil)
+                                                  end]
       end
-      hs = WS.open(BASE, "/workshops/#{id}/live", origin: origin)
+      hs = WS.open(BASE, "/workshops/#{id}/live", origin:)
       [hs.status, hs.ws && new(hs.ws, false)]
     end
 
@@ -202,12 +228,14 @@ module Acceptance
     # The next seat message ({"workshop_id", "remaining"}), or nil on timeout.
     def next_seats(timeout: 3)
       return @early.shift if @early.any?
+
       deadline = Time.now + timeout
       while (left = deadline - Time.now) > 0
         text = @ws.read_text(timeout: left) or return nil
         msg = JSON.parse(text)
         if @cable
           next unless msg.key?("message") && msg["type"].nil?
+
           return msg["message"]
         end
         return msg

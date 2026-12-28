@@ -21,8 +21,8 @@ users.transaction do
   seed["workshops"].each do |w|
     sign, days = w["starts_at"].match(/\A([+-])(\d+)d\z/).captures
     starts_at = base + (sign == "+" ? 1 : -1) * Integer(days) * 86_400
-    workshops.insert(id: w["id"], title: w["title"], capacity: w["capacity"], starts_at: starts_at,
-                     created_at: now, updated_at: now)
+    workshops.insert(id: w["id"], title: w["title"], capacity: w["capacity"], starts_at:,
+      created_at: now, updated_at: now)
   end
   seed["bookings"].each do |b|
     bookings.insert(id: b["id"], workshop_id: b["workshop_id"], user_id: b["user_id"], created_at: now)

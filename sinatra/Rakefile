@@ -25,7 +25,10 @@ task :reset do
   t = Time.now.utc
   base = Time.utc(t.year, t.month, t.day, 10)
   DB.transaction do
-    seed["users"].each { |u| User.unrestrict_primary_key; User.create(u.slice("id", "email", "name", "role").merge("password" => seed["password"])) }
+    seed["users"].each do |u|
+      User.unrestrict_primary_key
+      User.create(u.slice("id", "email", "name", "role").merge("password" => seed["password"]))
+    end
     seed["workshops"].each do |w|
       sign, days = w["starts_at"].match(/\A([+-])(\d+)d\z/).captures
       Workshop.unrestrict_primary_key

@@ -8,7 +8,7 @@ module Mailer
   TEMPLATES = File.expand_path("../views/mail", __dir__)
 
   def self.deliver_pending(limit = 20)
-    rows = Confirmation.where(status: "pending").order(:id).limit(limit).eager(booking: [:user, :workshop]).all
+    rows = Confirmation.where(status: "pending").order(:id).limit(limit).eager(booking: %i[user workshop]).all
     rows.each { |c| deliver(c) }
     rows.size
   end
@@ -16,12 +16,13 @@ module Mailer
   def self.deliver(confirmation)
     attempts = confirmation.attempts + 1
     raise IOError, "simulated transient mail failure" if ENV["WORKSHOP_FAIL_MAIL_ONCE"] == "1" && confirmation.attempts.zero?
+
     write(confirmation)
-    confirmation.update(status: "sent", attempts: attempts, sent_at: Time.now.utc, last_error: nil)
+    confirmation.update(status: "sent", attempts:, sent_at: Time.now.utc, last_error: nil)
     puts "worker: sent confirmation #{confirmation.id}"
   rescue StandardError => e
     status = attempts >= Confirmation::MAX_ATTEMPTS ? "failed" : "pending"
-    confirmation.update(status: status, attempts: attempts, last_error: e.message)
+    confirmation.update(status:, attempts:, last_error: e.message)
     puts "worker: confirmation #{confirmation.id} attempt #{attempts} failed (#{e.message}); #{status}"
   end
 

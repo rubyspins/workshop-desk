@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# encoding: utf-8
+
 # Restore rehearsal for one deployed target: cold backup of its volume, a booking made
 # after the backup, a wiped volume, then a restore from the backup. The API state after
 # the restore must equal the state at backup time, without the later booking, and writes
@@ -43,6 +43,7 @@ def ready?(port, secs)
   deadline = Time.now + secs
   until Time.now > deadline
     return true if get(port, "/ready")&.code == "200"
+
     sleep 0.2
   end
   false
@@ -67,7 +68,7 @@ before = state(port, ids)
 step "state at backup: #{before}"
 sh(*COMPOSE, "stop", *services)
 sh("docker", "run", "--rm", "-v", "#{vol}:/data", "-v", "#{backups}:/backup", "debian:trixie-slim",
-   "sh", "-c", "mkdir /backup/#{t}-#{stamp} && cp -a /data/. /backup/#{t}-#{stamp}/")
+  "sh", "-c", "mkdir /backup/#{t}-#{stamp} && cp -a /data/. /backup/#{t}-#{stamp}/")
 step "cold backup: run/backups/#{t}-#{stamp} (#{Dir.children(File.join(backups, "#{t}-#{stamp}")).sort.join(", ")})"
 sh(*COMPOSE, "start", *services)
 abort "not ready after the backup" unless ready?(port, 30)
@@ -92,7 +93,7 @@ abort "the wipe left data behind" if wiped == before
 # database") while reads and /ready still pass.
 sh(*COMPOSE, "stop", *services)
 sh("docker", "run", "--rm", "-v", "#{vol}:/data", "-v", "#{backups}:/backup", "debian:trixie-slim",
-   "sh", "-c", "rm -rf /data/* /data/.[!.]* && cp -a /backup/#{t}-#{stamp}/. /data/ && chown -R \"$(stat -c %u:%g /data)\" /data")
+  "sh", "-c", "rm -rf /data/* /data/.[!.]* && cp -a /backup/#{t}-#{stamp}/. /data/ && chown -R \"$(stat -c %u:%g /data)\" /data")
 started = Time.now
 sh(*COMPOSE, "start", *services)
 abort "not ready after the restore" unless ready?(port, 60)

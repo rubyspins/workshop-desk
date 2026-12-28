@@ -5,7 +5,8 @@ RSpec.describe Desk::Bookings::Book, :db do
 
   it "books the last seat once, then reports sold out and already booked" do
     workshop = create_workshop(capacity: 1)
-    first, second = create_user, create_user
+    first = create_user
+    second = create_user
 
     expect(book.call(workshop_id: workshop.id, user_id: first.id)).to be_success
     expect(book.call(workshop_id: workshop.id, user_id: second.id)).to be_failure(:sold_out)

@@ -19,7 +19,7 @@ RSpec.describe "Bookings", type: :request do
     expect(last_response.body).to include("Remaining seats: 1")
   end
 
-  JSON_POST = {"CONTENT_TYPE" => "application/json"}.freeze
+  JSON_POST = { "CONTENT_TYPE" => "application/json" }.freeze
 
   it "answers the JSON API with 201, 409 and an ETag" do
     workshop = create_workshop(capacity: 1)

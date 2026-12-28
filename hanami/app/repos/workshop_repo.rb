@@ -9,7 +9,7 @@ module Desk
       def page(query:, number:)
         rows = workshops.search(query).with_booked.order(:starts_at, :id)
           .limit(PER_PAGE + 1).offset((number - 1) * PER_PAGE).to_a
-        {workshops: rows.first(PER_PAGE), more: rows.size > PER_PAGE}
+        { workshops: rows.first(PER_PAGE), more: rows.size > PER_PAGE }
       end
 
       def find(id) = workshops.with_booked.by_pk(id).one
@@ -19,9 +19,7 @@ module Desk
         workshops.command(:create).call(attributes.merge(created_at: now, updated_at: now))
       end
 
-      def update(id, attributes)
-        workshops.by_pk(id).command(:update).call(attributes.merge(updated_at: Time.now.utc))
-      end
+      def update(id, attributes) = workshops.by_pk(id).command(:update).call(attributes.merge(updated_at: Time.now.utc))
 
       def cancel(id) = update(id, canceled_at: Time.now.utc)
     end

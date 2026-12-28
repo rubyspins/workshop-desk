@@ -11,6 +11,7 @@ failed = []
 names.each do |name|
   t = Targets.fetch(name)
   next puts("#{name}: no setup step") unless t.setup
+
   puts "#{name}:\n  $ (cd #{t.dir} && #{t.setup})"
   started = Time.now
   ok = system(Targets.env_for(t), t.setup, chdir: t.path)

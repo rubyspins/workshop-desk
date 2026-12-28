@@ -24,10 +24,7 @@ module Targets
     "loco" => ["sh", "-c", "desk-cli db migrate -e production && desk-cli task reset -e production"]
   }
 
-
-  def self.define(name, **opts)
-    ALL[name] = Target.new(name: name, port: PORTS.fetch(name), env: {}, **opts)
-  end
+  def self.define(name, **opts) = ALL[name] = Target.new(name:, port: PORTS.fetch(name), env: {}, **opts)
 
   def self.fetch(name) = ALL.fetch(name) { abort "unknown target #{name}; known: #{ALL.keys.join(", ")}" }
 
