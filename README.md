@@ -13,7 +13,7 @@ We maintain Spin Road and Spinoff. If another app isn't written the way its comm
 
 ## Run one
 
-You need Docker and Ruby 3.3 or later with the `minitest` gem.
+You need Docker and Ruby 3.4 or later with the `minitest` gem.
 
 ```sh
 bin/deploy-local --lifecycle roda     # build, start, then restart, upgrade and roll back
